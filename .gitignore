@@ -33,3 +33,5 @@ data/olympiad_intelligence.sqlite3-shm
 data/olympiad_intelligence.sqlite3-wal
 data/mathnet_images/
 data/security/
+.venv-linux/
+/src/platform_store.py.backup*

@@ -1,4 +1,4 @@
-"""SQLite persistence for local Olympiad Intelligence accounts and MathNet data."""
+"""SQLite and Turso libSQL persistence for Olympiad Intelligence."""
 from __future__ import annotations
 
 import os
@@ -7,8 +7,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv("OI_DATA_DIR", ROOT / "data")).resolve()
-DB_PATH = Path(os.getenv("OI_DB_PATH", DATA_DIR / "olympiad_intelligence.sqlite3")).resolve()
+DB_PATH = Path(os.getenv(
+    "OI_DB_PATH", DATA_DIR / "olympiad_intelligence.sqlite3"
+)).resolve()
 IMAGE_DIR = DATA_DIR / "mathnet_images"
+
+TURSO_URL = os.getenv("TURSO_DATABASE_URL", "").strip()
+TURSO_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "").strip()
 
 SKILL_KEYS = (
     "algebra",
@@ -22,8 +27,131 @@ SKILL_KEYS = (
 )
 
 
-def connect() -> sqlite3.Connection:
-    """Open a configured database connection."""
+class Row:
+    """Provides sqlite3.Row-style named and positional access."""
+
+    def __init__(self, description, values):
+        self._columns = [column[0] for column in description]
+        self._values = tuple(values)
+        self._mapping = dict(zip(self._columns, self._values))
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            return self._mapping[key]
+        return self._values[key]
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def keys(self):
+        return self._columns
+
+
+class Cursor:
+    """Wraps libsql cursors with SQLite-compatible row access."""
+
+    def __init__(self, cursor):
+        self._cursor = cursor
+        self.description = cursor.description
+        self.lastrowid = getattr(cursor, "lastrowid", None)
+        self.rowcount = getattr(cursor, "rowcount", -1)
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        if row is None:
+            return None
+        if self.description is None:
+            return row
+        return Row(self.description, row)
+
+    def fetchall(self):
+        rows = self._cursor.fetchall()
+        if self.description is None:
+            return rows
+        return [Row(self.description, row) for row in rows]
+
+    def __iter__(self):
+        while True:
+            row = self.fetchone()
+            if row is None:
+                break
+            yield row
+
+
+class TursoConnection:
+    """Small DB-API compatibility layer around the libsql driver."""
+
+    def __init__(self):
+        import libsql
+
+        self._db = libsql.connect(
+            TURSO_URL,
+            auth_token=TURSO_TOKEN,
+        )
+        self._db.execute("PRAGMA foreign_keys = ON")
+
+    @staticmethod
+    def _raise_compatible(error):
+        message = str(error)
+        if (
+            "SQLITE_CONSTRAINT" in message
+            or "constraint failed" in message.lower()
+        ):
+            raise sqlite3.IntegrityError(message) from error
+        raise error
+
+    def execute(self, sql, parameters=()):
+        try:
+            return Cursor(self._db.execute(sql, parameters))
+        except ValueError as error:
+            self._raise_compatible(error)
+
+    def executemany(self, sql, parameters):
+        try:
+            return Cursor(self._db.executemany(sql, parameters))
+        except ValueError as error:
+            self._raise_compatible(error)
+
+    def executescript(self, script):
+        # The current schema contains simple SQL statements separated by ';'.
+        for statement in script.split(";"):
+            statement = statement.strip()
+            if statement:
+                self.execute(statement)
+
+    def commit(self):
+        self._db.commit()
+
+    def rollback(self):
+        self._db.rollback()
+
+    def close(self):
+        self._db.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            if exc_type is None:
+                self.commit()
+            else:
+                self.rollback()
+        finally:
+            self.close()
+        return False
+
+
+def connect():
+    """Use Turso when configured; otherwise use local SQLite."""
+
+    if TURSO_URL:
+        if not TURSO_TOKEN:
+            raise RuntimeError(
+                "TURSO_AUTH_TOKEN is required when TURSO_DATABASE_URL is set."
+            )
+        return TursoConnection()
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DB_PATH, timeout=30)
     connection.row_factory = sqlite3.Row
@@ -32,10 +160,11 @@ def connect() -> sqlite3.Connection:
     return connection
 
 
-def init_db() -> None:
-    """Create tables and indexes. Safe to call at every server startup."""
+def init_db():
+    """Create missing tables and indexes without deleting existing data."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+
     with connect() as db:
         db.executescript(
             """
@@ -95,28 +224,38 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_problems_competition ON problems(competition);
             CREATE INDEX IF NOT EXISTS idx_attempts_user_created ON attempts(user_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_attempts_user_problem ON attempts(user_id, problem_id);
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_attempts_user_problem_unique ON attempts(user_id, problem_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_attempts_user_problem_unique
+                ON attempts(user_id, problem_id);
             """
         )
 
 
-def ensure_session_secret() -> bytes:
-    """Keep the local cookie-signing key out of source control."""
+def ensure_session_secret():
+    """Use a stable configured secret in production."""
+    configured_secret = os.getenv("OI_SESSION_SECRET")
+    if configured_secret:
+        return configured_secret.encode("utf-8")
+
     secret_dir = DATA_DIR / "security"
     secret_file = secret_dir / "session.key"
     secret_dir.mkdir(parents=True, exist_ok=True)
+
     try:
         if secret_file.exists():
             return secret_file.read_bytes()
+
         import secrets
 
         value = secrets.token_bytes(48)
-        descriptor = os.open(secret_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(
+            secret_file,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            0o600,
+        )
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(value)
+
         return value
     except OSError:
-        # A process-local fallback is safer than an insecure hard-coded key.
         import secrets
-
         return secrets.token_bytes(48)
