@@ -1,0 +1,10 @@
+
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://olympiad-intelligence-1.onrender.com/api/:path*"
+    }
+  ]
+}
+
