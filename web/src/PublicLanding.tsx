@@ -92,7 +92,7 @@ export default function PublicLanding({ onLogin, onSignup, theme, onToggleTheme 
           <a href="#contact-owner">Contact owner</a>
         </nav>
 
-        <div className="oi-public-auth-actions"><button className="oi-public-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"}</button>
+        <div className="oi-public-auth-actions"><button className="oi-public-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"}</button><button className="oi-public-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"}</button>
           <button className="oi-public-login" type="button" onClick={onLogin}>Log in</button>
           <button className="oi-public-signup" type="button" onClick={onSignup}>Sign up <span>↗</span></button>
         </div>
