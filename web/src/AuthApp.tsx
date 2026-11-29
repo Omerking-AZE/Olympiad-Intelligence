@@ -122,12 +122,14 @@ function AuthScreen({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   function changeMode(next: AuthMode) {
     setMode(next);
     setError("");
     setMessage("");
     setPassword("");
+    setShowPassword(false);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -233,16 +235,42 @@ function AuthScreen({
         {mode !== "reset" && <label>Email address<input type="email" autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} placeholder="you@example.com" maxLength={254} required/></label>}
         {(mode === "login" || mode === "signup" || mode === "reset") && (
           <label>{mode === "reset" ? "New password" : "Password"}
-            <input
-              type="password"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(e)=>setPassword(e.target.value)}
-              placeholder={mode === "login" ? "Your password" : "At least 10 characters"}
-              minLength={mode === "login" ? 1 : 10}
-              maxLength={200}
-              required
-            />
+            <div className="oi-password-field">
+              <input
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(e)=>setPassword(e.target.value)}
+                placeholder={mode === "login" ? "Your password" : "At least 10 characters"}
+                minLength={mode === "login" ? 1 : 10}
+                maxLength={200}
+                required
+              />
+              <button
+                className="oi-password-toggle"
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                title={showPassword ? "Hide password" : "Show password"}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  {showPassword ? (
+                    <>
+                      <path d="M3 3l18 18" />
+                      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                      <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-4.1 4.8" />
+                      <path d="M6.2 6.2C3.4 8.1 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 3-.4" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="2.5" />
+                    </>
+                  )}
+                </svg>
+              </button>
+            </div>
           </label>
         )}
         {message && <div className="oi-auth-success" role="status">{message}</div>}
