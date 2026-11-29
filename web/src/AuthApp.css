@@ -42,3 +42,12 @@
 .oi-password-toggle:hover{color:#d9ccff;background:rgba(169,139,255,.12)}
 .oi-password-toggle:focus-visible{outline:2px solid #bba5ff;outline-offset:2px}
 .oi-password-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* Google Identity Services sign-in */
+.oi-google-auth{margin-top:18px;transition:opacity .18s ease}
+.oi-google-auth.is-busy{opacity:.55;pointer-events:none}
+.oi-google-divider{display:flex;align-items:center;gap:13px;margin:0 0 16px;color:#71809c;font:9px "DM Mono",monospace;letter-spacing:.16em}
+.oi-google-divider:before,.oi-google-divider:after{content:"";height:1px;flex:1;background:rgba(179,199,235,.15)}
+.oi-google-button-slot{display:flex;justify-content:center;align-items:center;width:100%;min-height:42px;overflow:hidden}
+.oi-google-button-slot>div{max-width:100%}
+.oi-google-unconfigured{margin:0;padding:12px 14px;border:1px dashed rgba(179,199,235,.2);border-radius:11px;color:var(--oi-muted);font-size:10px;line-height:1.6;text-align:center}
