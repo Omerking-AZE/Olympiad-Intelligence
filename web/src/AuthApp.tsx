@@ -586,7 +586,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
   },[]);
   async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");onExit?.();}
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
-  const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name]);
+  const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name,t]);
   
   if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
   return <main className="oi-platform">
