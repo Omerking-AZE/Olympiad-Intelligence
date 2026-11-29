@@ -517,7 +517,7 @@ export function useLanguage() {
 }
 
 export function LanguageSwitcher() {
-  const { language, setLanguage } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const [open, setOpen] = useState(false);
   const current = LANGUAGES.find((item) => item.code === language) || LANGUAGES[0];
 
@@ -540,7 +540,7 @@ export function LanguageSwitcher() {
         <span>{current.label}</span>
         <span className="oi-language-chevron" aria-hidden="true">⌄</span>
       </button>
-      <div className="oi-language-menu" role="menu" aria-label="Choose language">
+      <div className="oi-language-menu" role="menu" aria-label={t("Choose language")}>
         {LANGUAGES.map((item) => (
           <button
             className={"oi-language-option" + (item.code === language ? " is-current" : "")}
