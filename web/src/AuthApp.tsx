@@ -130,23 +130,24 @@ function AuthScreen({
           method: "POST",
           body: JSON.stringify({ email }),
         });
-        setMessage(result.message);
         changeMode("login");
+        setMessage(result.message);
       } else if (mode === "resend") {
         const result = await api<{ message: string }>("/api/auth/resend-verification", {
           method: "POST",
           body: JSON.stringify({ email }),
         });
-        setMessage(result.message);
         changeMode("login");
+        setMessage(result.message);
       } else {
         const result = await api<{ message: string }>("/api/auth/reset-password", {
           method: "POST",
           body: JSON.stringify({ token: resetToken, password }),
         });
         setPassword("");
-        setMessage(result.message);
+        window.history.replaceState({}, "", window.location.pathname);
         changeMode("login");
+        setMessage(result.message);
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The request could not be completed.");
