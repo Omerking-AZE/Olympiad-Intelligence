@@ -182,7 +182,7 @@
 .oi-public-legal-heading{display:flex;align-items:center;flex-wrap:wrap;gap:13px}
 .oi-public-legal-heading .oi-public-section-kicker{width:100%}
 .oi-public-legal-heading h2{margin:0;font-size:27px;letter-spacing:-.04em}
-.oi-public-draft-label{color:#e6bd83;border:1px solid rgba(230,189,131,.23);border-radius:20px;padding:6px 10px;font:9px ui-monospace,monospace;letter-spacing:.06em}
+.oi-public-legal-updated{color:#e6bd83;border:1px solid rgba(230,189,131,.23);border-radius:20px;padding:6px 10px;font:9px ui-monospace,monospace;letter-spacing:.06em}
 .oi-public-legal-copy{max-width:980px;margin-top:18px}
 .oi-public-legal-copy p{margin:12px 0;font-size:12px}
 .oi-public-legal-copy strong{color:#e1e6f4}
