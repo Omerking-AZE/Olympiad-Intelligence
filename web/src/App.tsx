@@ -108,6 +108,8 @@ export default function App() {
         }
       >
         <AuthApp
+          theme={theme}
+          onToggleTheme={toggleTheme}
           initialMode={authMode}
           resetToken={resetToken}
           onExit={() => setAuthMode(null)}
@@ -118,6 +120,8 @@ export default function App() {
 
   return (
     <PublicLanding
+      theme={theme}
+      onToggleTheme={toggleTheme}
       onLogin={() => setAuthMode("login")}
       onSignup={() => setAuthMode("signup")}
     />
