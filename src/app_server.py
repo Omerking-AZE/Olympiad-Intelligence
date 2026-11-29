@@ -104,7 +104,7 @@ def skill_for_domain(domain, problem_type=None):
     return "reasoning"
 
 
-def safe_problem(row, user_id, db):
+def safe_problem(row, user_id, db, last_result=None):
     try:
         topics = json.loads(row["topics_json"] or "[]")
     except (TypeError, json.JSONDecodeError):
@@ -116,10 +116,6 @@ def safe_problem(row, user_id, db):
     statement = row["problem_text_en"] or row["problem_text_original"] or ""
     statement = re.sub(r"!\\[[^\\]]*\\]\\(attached_image_\\d+\\.png\\)", "", statement).strip()
     is_english = bool(row["problem_text_en"])
-    latest = db.execute(
-        "SELECT result FROM attempts WHERE user_id=? AND problem_id=? ORDER BY id DESC LIMIT 1",
-        (user_id, row["problem_id"]),
-    ).fetchone()
     return {
         "id": row["problem_id"],
         "problem_id": row["problem_id"],
@@ -141,7 +137,7 @@ def safe_problem(row, user_id, db):
         "is_machine_translated": row["translation_status"] == "machine_translated_review_needed",
         "images": ["/api/images/" + name for name in image_names],
         "topics": topics,
-        "last_result": latest["result"] if latest else None,
+        "last_result": last_result,
         "final_answer": row["final_answer"],
         "source": "MathNet",
         "source_booklet": row["source_booklet"],
@@ -401,7 +397,25 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     """,
                     [*values, int(user_id) * 12345, limit, offset],
                 ).fetchall()
-                results = [safe_problem(row, user_id, db) for row in rows]
+                # Fetch every displayed problem's attempt status in one query.
+                # This avoids one database round-trip per problem on the remote Turso database.
+                problem_ids = [row["problem_id"] for row in rows]
+                last_results = {}
+                if problem_ids:
+                    placeholders = ",".join("?" for _ in problem_ids)
+                    attempt_rows = db.execute(
+                        f"SELECT problem_id, result FROM attempts "
+                        f"WHERE user_id=? AND problem_id IN ({placeholders})",
+                        [user_id, *problem_ids],
+                    ).fetchall()
+                    last_results = {
+                        attempt["problem_id"]: attempt["result"]
+                        for attempt in attempt_rows
+                    }
+                results = [
+                    safe_problem(row, user_id, db, last_results.get(row["problem_id"]))
+                    for row in rows
+                ]
             self.send_json(200, {"problems": results, "total": total, "limit": limit, "offset": offset, "unseen": unseen})
             return
 

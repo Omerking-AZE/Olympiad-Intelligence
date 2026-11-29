@@ -78,8 +78,8 @@ function downloadCard(profile: StudentIntelligence) {
   document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
 }
 
-function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void }) {
-  const [mode, setMode] = useState<"login" | "signup">("signup");
+function AuthScreen({ onAuthenticated, initialMode, onExit }: { onAuthenticated: (user: User) => void; initialMode: "login" | "signup"; onExit?: () => void }) {
+  const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [name, setName] = useState(""); const [email, setEmail] = useState("");
   const [password, setPassword] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -93,7 +93,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void
       setError(reason instanceof Error ? reason.message : "Could not sign in.");
     } finally { setBusy(false); }
   }
-  return <main className="oi-auth-screen">
+  return <main className="oi-auth-screen">{onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← Back to website</button>}
     <div className="oi-auth-orbit oi-auth-orbit-a"/><div className="oi-auth-orbit oi-auth-orbit-b"/>
     <section className="oi-auth-card">
       <div className="oi-auth-brand"><span>∑</span><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
@@ -219,23 +219,23 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   </section>;
 }
 
-export default function AuthApp() {
+export default function AuthApp({ initialMode = "signup", onExit }: { initialMode?: "login" | "signup"; onExit?: () => void }) {
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
-  const [tab,setTab]=useState<Tab>("overview");const [loading,setLoading]=useState(true);const [error,setError]=useState("");
+  const [tab,setTab]=useState<Tab>("overview");const [error,setError]=useState("");
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
   useEffect(()=>{
     let active=true;
     api<{id:number;email:string;display_name:string}>("/api/me").then(async session=>{
       if(!active)return;setUser({id:session.id,email:session.email,display_name:session.display_name});
-      const loaded=await api<StudentIntelligence>("/api/profile");if(active)setProfile(loaded);
-    }).catch(()=>{if(active)setUser(null);}).finally(()=>{if(active)setLoading(false);});
+      try { const loaded=await api<StudentIntelligence>("/api/profile");if(active)setProfile(loaded); } catch(reason) { if(active)setError(reason instanceof Error?reason.message:"Profile unavailable."); }
+    }).catch(()=>{ /* No active session: leave the sign-in form available. */ });
     return()=>{active=false;};
   },[]);
-  async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");}
+  async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");onExit?.();}
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?"Welcome, "+first+".":"Your mathematics, in focus.";},[profile?.student_name]);
-  if(loading)return <main className="oi-auth-loading"><div className="oi-loader-mark">∑</div><span>Preparing your workspace…</span></main>;
-  if(!user)return <AuthScreen onAuthenticated={authenticated}/>;
+  
+  if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} onExit={onExit}/>;
   return <main className="oi-platform">
     <header className="oi-platform-header">
       <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("overview");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
