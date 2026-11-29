@@ -211,6 +211,149 @@ def send_account_email(recipient, display_name, purpose, token):
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise RuntimeError("Gmail email relay returned an invalid response.") from error
 
+
+def google_client_id():
+    """Return the public Google OAuth web client ID configured for this API."""
+    value = os.getenv("OI_GOOGLE_CLIENT_ID", "").strip()
+    return value if value and len(value) <= 255 else None
+
+
+def verify_google_id_token(credential, client_id):
+    """Verify a Google Identity Services ID token against this app's client ID."""
+    try:
+        from google.auth.transport.requests import Request as GoogleRequest
+        from google.oauth2 import id_token
+    except ImportError as error:
+        raise RuntimeError("Google sign-in dependencies are not installed.") from error
+
+    try:
+        identity = id_token.verify_oauth2_token(
+            credential,
+            GoogleRequest(),
+            client_id,
+            clock_skew_in_seconds=10,
+        )
+    except ValueError as error:
+        raise ValueError("Google could not verify this sign-in. Please try again.") from error
+    except Exception as error:
+        raise RuntimeError("Could not reach Google's identity service. Please try again.") from error
+
+    if identity.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise ValueError("Google returned an invalid identity issuer.")
+    if identity.get("aud") != client_id:
+        raise ValueError("Google returned an identity for a different application.")
+    return identity
+
+
+def google_email_is_authoritative(email, hosted_domain=None):
+    """Only auto-verify Google identities for Gmail or matching Workspace domains."""
+    normalized = str(email or "").strip().lower()
+    if normalized.endswith("@gmail.com"):
+        return True
+    domain = normalized.rsplit("@", 1)[-1] if "@" in normalized else ""
+    hosted = str(hosted_domain or "").strip().lower()
+    return bool(domain and hosted and domain == hosted)
+
+
+def resolve_google_account(identity):
+    """Create or safely link a local account for a verified Google identity."""
+    email = str(identity.get("email", "")).strip().lower()
+    subject = str(identity.get("sub", "")).strip()
+    hosted_domain = identity.get("hd")
+    if identity.get("email_verified") is not True:
+        raise ValueError("Google has not verified this email address.")
+    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 254:
+        raise ValueError("Google returned an invalid email address.")
+    if not subject or len(subject) > 255:
+        raise ValueError("Google returned an invalid account identifier.")
+    if not google_email_is_authoritative(email, hosted_domain):
+        raise ValueError(
+            "Automatic verification is supported for Gmail and Google Workspace accounts. "
+            "Use regular sign-up to verify other email providers."
+        )
+
+    display_name = str(identity.get("name") or "").strip()[:60]
+    if len(display_name) < 2:
+        display_name = email.split("@", 1)[0][:60] or "Student"
+
+    now = int(time.time())
+    with connect() as db:
+        user = db.execute(
+            "SELECT id, email, display_name, google_sub, session_version "
+            "FROM users WHERE google_sub=?",
+            (subject,),
+        ).fetchone()
+
+        if user:
+            collision = db.execute(
+                "SELECT id FROM users WHERE email=?",
+                (email,),
+            ).fetchone()
+            if collision and int(collision["id"]) != int(user["id"]):
+                raise ValueError(
+                    "This Google email is already attached to a different Olympiad Intelligence account."
+                )
+            if user["email"].lower() != email:
+                db.execute(
+                    "UPDATE users SET email=?, email_verified=1 WHERE id=?",
+                    (email, user["id"]),
+                )
+            user_id = int(user["id"])
+        else:
+            user = db.execute(
+                "SELECT id, email, display_name, google_sub, session_version "
+                "FROM users WHERE email=?",
+                (email,),
+            ).fetchone()
+
+            if user:
+                linked_subject = user["google_sub"]
+                if linked_subject and linked_subject != subject:
+                    raise ValueError(
+                        "This email is already linked to another Google account."
+                    )
+                user_id = int(user["id"])
+                db.execute(
+                    "UPDATE users SET google_sub=?, email_verified=1 WHERE id=?",
+                    (subject, user_id),
+                )
+                db.execute(
+                    "UPDATE account_tokens SET used_at=? "
+                    "WHERE user_id=? AND purpose='verify_email' AND used_at IS NULL",
+                    (now, user_id),
+                )
+            else:
+                salt = secrets.token_bytes(16)
+                unusable_password = secrets.token_urlsafe(48)
+                digest = password_digest(unusable_password, salt)
+                cursor = db.execute(
+                    """
+                    INSERT INTO users(
+                        email, display_name, password_salt, password_hash,
+                        created_at, email_verified, google_sub
+                    ) VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (email, display_name, salt, digest, now_iso(), subject),
+                )
+                user_id = int(cursor.lastrowid)
+                db.executemany(
+                    "INSERT INTO skill_ratings(user_id, skill_key, rating) VALUES (?, ?, 55)",
+                    [(user_id, skill) for skill in SKILL_KEYS],
+                )
+
+        account = db.execute(
+            "SELECT id, email, display_name, session_version FROM users WHERE id=?",
+            (user_id,),
+        ).fetchone()
+
+    return {
+        "id": int(account["id"]),
+        "email": account["email"],
+        "display_name": account["display_name"],
+        "session_version": int(account["session_version"]),
+    }
+
+
 def password_digest(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310_000)
 
@@ -458,6 +601,14 @@ class PlatformHandler(BaseHTTPRequestHandler):
             self.wfile.write(content)
             return
 
+        if path == "/api/auth/google/config":
+            client_id = google_client_id()
+            self.send_json(200, {
+                "enabled": bool(client_id),
+                "client_id": client_id,
+            })
+            return
+
         user_id = self.require_user()
         if user_id is None:
             return
@@ -582,6 +733,58 @@ class PlatformHandler(BaseHTTPRequestHandler):
             payload = self.read_body()
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/auth/google":
+            client_id = google_client_id()
+            if not client_id:
+                self.send_json(503, {
+                    "ok": False,
+                    "error": "Google sign-in is not configured yet.",
+                })
+                return
+
+            credential = str(payload.get("credential", "")).strip()
+            if not credential or len(credential) > 12000:
+                self.send_json(400, {
+                    "ok": False,
+                    "error": "Google sign-in did not return a valid credential.",
+                })
+                return
+
+            try:
+                identity = verify_google_id_token(credential, client_id)
+            except ValueError as error:
+                self.send_json(401, {"ok": False, "error": str(error)})
+                return
+            except RuntimeError as error:
+                self.send_json(503, {"ok": False, "error": str(error)})
+                return
+
+            try:
+                user = resolve_google_account(identity)
+            except ValueError as error:
+                self.send_json(403, {"ok": False, "error": str(error)})
+                return
+            except sqlite3.IntegrityError:
+                self.send_json(409, {
+                    "ok": False,
+                    "error": "This Google account is already linked to another profile.",
+                })
+                return
+
+            self.send_json(
+                200,
+                {
+                    "ok": True,
+                    "user": {
+                        "id": user["id"],
+                        "email": user["email"],
+                        "display_name": user["display_name"],
+                    },
+                },
+                self.send_cookie(make_session(user["id"], user["session_version"])),
+            )
             return
 
         if path == "/api/auth/signup":
