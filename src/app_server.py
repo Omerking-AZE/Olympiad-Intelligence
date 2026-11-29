@@ -624,7 +624,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             try:
                 send_account_email(email, name, "verify_email", token)
             except Exception as error:
-                print("[OI Auth] Verification email delivery failed:", type(error).__name__)
+                print("[OI Auth] Verification email delivery failed:", str(error))
                 self.send_json(503, {
                     "ok": False,
                     "error": "Your account was created, but the verification email could not be sent. Use the resend option after email delivery is restored.",
@@ -695,7 +695,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 try:
                     send_account_email(user["email"], user["display_name"], "verify_email", token)
                 except Exception as error:
-                    print("[OI Auth] Verification resend failed:", type(error).__name__)
+                    print("[OI Auth] Verification resend failed:", str(error))
             self.send_json(200, {
                 "ok": True,
                 "message": "If that address belongs to an unverified account, a verification link has been sent.",
@@ -722,7 +722,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 try:
                     send_account_email(user["email"], user["display_name"], "reset_password", token)
                 except Exception as error:
-                    print("[OI Auth] Password reset email delivery failed:", type(error).__name__)
+                    print("[OI Auth] Password reset email delivery failed:", str(error))
             # Do not reveal whether an account exists for the supplied address.
             self.send_json(200, {
                 "ok": True,
