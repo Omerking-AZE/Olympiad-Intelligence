@@ -26,6 +26,32 @@ export default function App() {
   const verificationToken = search.get("verify");
   const resetToken = search.get("reset") || undefined;
   const [authMode, setAuthMode] = useState<AuthMode | null>(() => resetToken ? "reset" : null);
+  const [checkingSession, setCheckingSession] = useState(
+    () => !verificationToken && !resetToken,
+  );
+
+  // Restore an existing server-side session when the visitor refreshes the page.
+  useEffect(() => {
+    if (verificationToken || resetToken) return;
+    let active = true;
+    fetch("/api/me", { credentials: "same-origin" })
+      .then((response) => {
+        if (!response.ok) return null;
+        return response.json() as Promise<{ id: number }>;
+      })
+      .then((session) => {
+        if (active && session?.id) setAuthMode("login");
+      })
+      .catch(() => {
+        // No valid session: keep the public landing page visible.
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [verificationToken, resetToken]);
   const [verificationState, setVerificationState] = useState<VerificationState>(
     () => verificationToken ? "loading" : null,
   );
@@ -58,6 +84,15 @@ export default function App() {
     window.history.replaceState({}, "", window.location.pathname);
     setVerificationState(null);
     setAuthMode("login");
+  }
+
+  if (checkingSession) {
+    return (
+      <main className="oi-public-loading" role="status">
+        <span className="oi-public-loading-mark">∑</span>
+        <span>Restoring your workspace…</span>
+      </main>
+    );
   }
 
   if (verificationState) {
