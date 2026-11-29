@@ -51,3 +51,17 @@
 .oi-google-button-slot{display:flex;justify-content:center;align-items:center;width:100%;min-height:42px;overflow:hidden}
 .oi-google-button-slot>div{max-width:100%}
 .oi-google-unconfigured{margin:0;padding:12px 14px;border:1px dashed rgba(179,199,235,.2);border-radius:11px;color:var(--oi-muted);font-size:10px;line-height:1.6;text-align:center}
+
+
+/* Language switcher placement on sign-in and workspace screens. */
+.oi-auth-language{position:absolute;top:24px;right:clamp(18px,4vw,48px);z-index:5}
+.oi-auth-language .oi-language-trigger{font:600 11px Manrope,system-ui,sans-serif}
+.oi-platform-user .oi-language-switcher{margin-left:2px}
+.oi-platform-user .oi-language-trigger{font:600 11px Manrope,system-ui,sans-serif}
+.oi-platform-user .oi-language-menu{top:calc(100% + 9px)}
+@media(max-width:620px){
+  .oi-auth-language{top:14px;right:14px}
+  .oi-auth-back{max-width:calc(100% - 120px)}
+  .oi-platform-user{gap:8px}
+  .oi-platform-user .oi-language-trigger{font-size:10px}
+}
