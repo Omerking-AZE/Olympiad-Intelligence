@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import "./AuthApp.css";
 import ProblemText from "./components/ProblemText";
 import type { StudentIntelligence } from "./types/student";
@@ -104,6 +104,118 @@ async function downloadCard(profile: StudentIntelligence) {
 
 type AuthMode = "login" | "signup" | "forgot" | "reset" | "resend";
 
+
+type GoogleCredentialResponse = { credential?: string };
+type GoogleIdentityApi = {
+  accounts: {
+    id: {
+      initialize: (options: {
+        client_id: string;
+        callback: (response: GoogleCredentialResponse) => void;
+      }) => void;
+      renderButton: (
+        element: HTMLElement,
+        options: {
+          theme: "filled_black";
+          size: "large";
+          text: "signin_with" | "signup_with";
+          shape: "pill";
+          logo_alignment: "left";
+          width: number;
+        },
+      ) => void;
+    };
+  };
+};
+
+type GoogleWindow = Window & { google?: GoogleIdentityApi };
+
+function GoogleSignInButton({
+  clientId,
+  mode,
+  onCredential,
+  onError,
+}: {
+  clientId: string;
+  mode: "login" | "signup";
+  onCredential: (credential: string) => void;
+  onError: () => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const credentialHandler = useRef(onCredential);
+  const errorHandler = useRef(onError);
+
+  useEffect(() => {
+    credentialHandler.current = onCredential;
+    errorHandler.current = onError;
+  }, [onCredential, onError]);
+
+  useEffect(() => {
+    let active = true;
+    let script: HTMLScriptElement | null = null;
+
+    const renderButton = () => {
+      const google = (window as GoogleWindow).google;
+      const container = containerRef.current;
+      if (!active || !google || !container) return;
+
+      container.replaceChildren();
+      google.accounts.id.initialize({
+        client_id: clientId,
+        callback: (response) => {
+          if (!response.credential) {
+            errorHandler.current();
+            return;
+          }
+          credentialHandler.current(response.credential);
+        },
+      });
+      const availableWidth = Math.floor(container.getBoundingClientRect().width || 320);
+      google.accounts.id.renderButton(container, {
+        theme: "filled_black",
+        size: "large",
+        text: mode === "signup" ? "signup_with" : "signin_with",
+        shape: "pill",
+        logo_alignment: "left",
+        width: Math.max(200, Math.min(400, availableWidth)),
+      });
+    };
+
+    const handleScriptLoad = () => renderButton();
+    const handleScriptError = () => errorHandler.current();
+    const loadedGoogle = (window as GoogleWindow).google;
+
+    if (loadedGoogle) {
+      renderButton();
+    } else {
+      script = document.querySelector<HTMLScriptElement>(
+        'script[data-oi-google-identity="true"]',
+      );
+      if (script) {
+        script.addEventListener("load", handleScriptLoad);
+        script.addEventListener("error", handleScriptError);
+      } else {
+        script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.defer = true;
+        script.dataset.oiGoogleIdentity = "true";
+        script.addEventListener("load", handleScriptLoad);
+        script.addEventListener("error", handleScriptError);
+        document.head.appendChild(script);
+      }
+    }
+
+    return () => {
+      active = false;
+      script?.removeEventListener("load", handleScriptLoad);
+      script?.removeEventListener("error", handleScriptError);
+    };
+  }, [clientId, mode]);
+
+  return <div className="oi-google-button-slot" ref={containerRef} />;
+}
+
 function AuthScreen({
   onAuthenticated,
   initialMode,
@@ -123,6 +235,44 @@ function AuthScreen({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api<{ enabled: boolean; client_id?: string | null }>("/api/auth/google/config")
+      .then((config) => {
+        if (active && config.enabled && config.client_id) {
+          setGoogleClientId(config.client_id);
+        }
+      })
+      .catch(() => {
+        // Keep password sign-in available if the optional Google config is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleGoogleCredential = useCallback(async (credential: string) => {
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      const result = await api<{ user: User }>("/api/auth/google", {
+        method: "POST",
+        body: JSON.stringify({ credential }),
+      });
+      onAuthenticated(result.user);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Google sign-in could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  }, [onAuthenticated]);
+
+  const handleGoogleError = useCallback(() => {
+    setError("Google sign-in could not be loaded. Please check your connection and try again.");
+  }, []);
 
   function changeMode(next: AuthMode) {
     setMode(next);
@@ -279,6 +429,24 @@ function AuthScreen({
           {busy ? "Please wait…" : submitLabel} <span>↗</span>
         </button>
       </form>
+
+      {(mode === "login" || mode === "signup") && (
+        <div className={"oi-google-auth" + (busy ? " is-busy" : "")}>
+          <div className="oi-google-divider"><span>OR</span></div>
+          {googleClientId ? (
+            <GoogleSignInButton
+              clientId={googleClientId}
+              mode={mode}
+              onCredential={handleGoogleCredential}
+              onError={handleGoogleError}
+            />
+          ) : (
+            <p className="oi-google-unconfigured">
+              Google sign-in will appear here once the OAuth client is configured.
+            </p>
+          )}
+        </div>
+      )}
 
       {mode === "login" && (
         <div className="oi-auth-assistance">
