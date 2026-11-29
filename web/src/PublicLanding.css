@@ -219,3 +219,60 @@
   .oi-verification-card h1{font-size:25px}
   .oi-public-footer-links{gap:12px}
 }
+
+
+/* Accessible light theme for the public landing page. */
+.oi-public-site.theme-light {
+  --oi-public-bg: #f7f8fc;
+  --oi-public-line: rgba(35, 49, 78, .13);
+  --oi-public-text: #172033;
+  --oi-public-violet: #7048c7;
+  --oi-public-cyan: #087f86;
+  color: var(--oi-public-text);
+  background: radial-gradient(ellipse at 11% 8%, rgba(143,112,218,.12), transparent 34%),
+    radial-gradient(ellipse at 89% 29%, rgba(69,174,181,.10), transparent 32%), var(--oi-public-bg);
+}
+.oi-public-site.theme-light .oi-public-brand-copy small,
+.oi-public-site.theme-light .oi-public-nav a,
+.oi-public-site.theme-light .oi-public-lead,
+.oi-public-site.theme-light .oi-public-proofline,
+.oi-public-site.theme-light .oi-public-feature p,
+.oi-public-site.theme-light .oi-public-step p,
+.oi-public-site.theme-light .oi-public-method-note,
+.oi-public-site.theme-light .oi-public-about p,
+.oi-public-site.theme-light .oi-public-legal-copy p,
+.oi-public-site.theme-light .oi-public-contact p { color: #58657b; }
+.oi-public-site.theme-light .oi-public-eyebrow,
+.oi-public-site.theme-light .oi-public-section-kicker { color: #6747ad; }
+.oi-public-site.theme-light .oi-public-hero h1 em,
+.oi-public-site.theme-light .oi-public-section-heading h2 em { color: #7653c7; }
+.oi-public-site.theme-light .oi-public-profile-card {
+  background: linear-gradient(145deg, #263653, #17243a);
+  box-shadow: 0 32px 90px rgba(37,50,78,.18), inset 0 1px 0 rgba(255,255,255,.2);
+}
+.oi-public-site.theme-light .oi-public-feature,
+.oi-public-site.theme-light .oi-public-step {
+  background: linear-gradient(145deg, rgba(255,255,255,.94), rgba(239,242,250,.96));
+  box-shadow: 0 12px 34px rgba(36,49,78,.055);
+}
+.oi-public-site.theme-light .oi-public-placeholder h2,
+.oi-public-site.theme-light .oi-public-section-heading h2,
+.oi-public-site.theme-light .oi-public-about h2,
+.oi-public-site.theme-light .oi-public-legal h2,
+.oi-public-site.theme-light .oi-public-contact h2 { color: #172033; }
+.oi-public-site.theme-light .oi-public-footer { color: #647188; }
+.oi-public-site.theme-light .oi-public-footer-brand { color: #26334a !important; }
+.oi-public-site.theme-light .oi-public-login,
+.oi-public-site.theme-light .oi-public-secondary {
+  color: #34415a; border-color: rgba(35,49,78,.18); background: rgba(255,255,255,.72);
+}
+.oi-public-theme-toggle {
+  width: 40px; height: 40px; display: inline-grid; place-items: center;
+  border: 1px solid var(--oi-public-line); border-radius: 11px;
+  color: var(--oi-public-text); background: rgba(255,255,255,.07);
+  font-size: 18px; cursor: pointer;
+}
+.oi-public-theme-toggle:hover { transform: translateY(-1px); }
+@media(max-width:700px) {
+  .oi-public-theme-toggle { width: 35px; height: 35px; }
+}

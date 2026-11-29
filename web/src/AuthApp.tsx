@@ -40,7 +40,7 @@ function tierFor(rating: number) {
 function xml(value: string) {
   return value.replace(/[<>&'"]/g, (ch) => ({ "<":"&lt;", ">":"&gt;", "&":"&amp;", "'":"&apos;", '"':"&quot;" }[ch] || ch));
 }
-function downloadCard(profile: StudentIntelligence) {
+async function downloadCard(profile: StudentIntelligence) {
   const rating = Math.round(profile.overall_rating || 55);
   const tier = tierFor(rating);
   const themes: Record<string, string[]> = {
@@ -71,11 +71,35 @@ function downloadCard(profile: StudentIntelligence) {
     stats + '<path d="M115 1070H785" stroke="' + colors[2] + '" opacity=".55"/><text x="450" y="1115" fill="#fff" opacity=".82" font-size="20" text-anchor="middle">' +
     profile.problems_solved + ' solved · ' + profile.problems_attempted + ' attempted</text><text x="450" y="1150" fill="' + colors[2] +
     '" font-size="15" text-anchor="middle" letter-spacing="3">PERSONAL PRACTICE PROFILE</text></svg>';
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "olympiad-intelligence-" + profile.student_name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-card.svg";
-  document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+  const svgUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  try {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = svgUrl;
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("The player card could not be rendered."));
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = 1800;
+    canvas.height = 2400;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("PNG export is not supported in this browser.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("PNG export failed.")), "image/png");
+    });
+    const pngUrl = URL.createObjectURL(png);
+    const anchor = document.createElement("a");
+    anchor.href = pngUrl;
+    anchor.download = "olympiad-intelligence-" + profile.student_name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-card.png";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
 }
 
 type AuthMode = "login" | "signup" | "forgot" | "reset" | "resend";
@@ -85,8 +109,12 @@ function AuthScreen({
   initialMode,
   resetToken,
   onExit,
+  theme,
+  onToggleTheme,
 }: {
   onAuthenticated: (user: User) => void;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
   initialMode: "login" | "signup" | "reset";
   resetToken?: string;
   onExit?: () => void;
@@ -186,10 +214,10 @@ function AuthScreen({
           ? "Resend verification"
           : "Sign in";
 
-  return <main className="oi-auth-screen">
+  return <main className={`oi-auth-screen ${theme === "light" ? "theme-light" : ""}`}>
     {onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← Back to website</button>}
     <div className="oi-auth-orbit oi-auth-orbit-a"/><div className="oi-auth-orbit oi-auth-orbit-b"/>
-    <section className="oi-auth-card">
+    <button className="oi-auth-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀ Light mode" : "☾ Dark mode"}</button>\n    <section className="oi-auth-card">
       <div className="oi-auth-brand"><span>∑</span><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
       <div className="oi-auth-eyebrow">YOUR PERSONAL MATHEMATICS PROFILE</div>
       <h1>{heading}</h1>
@@ -341,7 +369,7 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   </section>;
 }
 
-export default function AuthApp({ initialMode = "signup", resetToken, onExit }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void }) {
+export default function AuthApp({ initialMode = "signup", resetToken, onExit, theme = "dark", onToggleTheme = () => {} }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void; theme?: "dark" | "light"; onToggleTheme?: () => void }) {
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>("overview");const [error,setError]=useState("");
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
@@ -357,8 +385,8 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?"Welcome, "+first+".":"Your mathematics, in focus.";},[profile?.student_name]);
   
-  if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
-  return <main className="oi-platform">
+  if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit} theme={theme} onToggleTheme={onToggleTheme}/>;
+  return <main className={`oi-platform ${theme === "light" ? "theme-light" : ""}`}>
     <header className="oi-platform-header">
       <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("overview");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
       <nav className="oi-platform-nav" aria-label="Workspace">
@@ -366,7 +394,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">Problem bank</button>
         <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">My card</button>
       </nav>
-      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>PERSONAL PROFILE</small></div><button type="button" onClick={logout}>Log out ↗</button></div>
+      <div className="oi-platform-user"><button type="button" className="oi-workspace-theme-toggle" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"} <span>{theme === "dark" ? "LIGHT" : "DARK"}</span></button><div><strong>{user.display_name}</strong><small>PERSONAL PROFILE</small></div><button type="button" onClick={logout}>Log out ↗</button></div>
     </header>
     <div className="oi-platform-content">
       {tab==="overview"&&profile&&<section className="oi-overview-page">
