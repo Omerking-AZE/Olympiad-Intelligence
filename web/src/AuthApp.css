@@ -32,3 +32,62 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 .oi-auth-back{position:absolute;top:24px;left:clamp(18px,4vw,48px);z-index:2;color:#c9d2e8;background:rgba(255,255,255,.035);border:1px solid rgba(179,199,235,.17);border-radius:10px;padding:10px 13px;font:600 11px Manrope,system-ui,sans-serif;transition:background .18s ease,border-color .18s ease}.oi-auth-back:hover{background:rgba(169,139,255,.1);border-color:rgba(169,139,255,.35)}@media(max-width:620px){.oi-auth-back{top:14px;left:14px}}
+
+
+/* Light theme shared by sign-in, dashboard, practice bank, and player card. */
+.oi-platform.theme-light,
+.oi-auth-screen.theme-light {
+  --oi-bg: #f5f7fc;
+  --oi-panel: #ffffff;
+  --oi-line: rgba(31, 45, 72, .13);
+  --oi-text: #172033;
+  --oi-muted: #62708a;
+  --oi-accent: #7048c7;
+  --oi-cyan: #087f86;
+  color: var(--oi-text);
+  background: radial-gradient(ellipse at 12% 0%, rgba(133,102,205,.10), transparent 37%),
+    radial-gradient(ellipse at 88% 28%, rgba(46,150,169,.08), transparent 32%), var(--oi-bg);
+}
+.oi-platform.theme-light .oi-platform-header { background: rgba(255,255,255,.88); }
+.oi-platform.theme-light .oi-platform-brand,
+.oi-platform.theme-light .oi-platform-nav button.active,
+.oi-platform.theme-light .oi-platform-nav button:hover { color: #172033; }
+.oi-platform.theme-light .oi-platform-nav button { color: #65728a; }
+.oi-platform.theme-light .oi-platform-user button:not(.oi-workspace-theme-toggle) { color: #5b3a9f; }
+.oi-platform.theme-light .oi-stat-card,
+.oi-platform.theme-light .oi-panel,
+.oi-platform.theme-light .oi-bank-card,
+.oi-platform.theme-light .oi-card-note {
+  background: linear-gradient(145deg, #ffffff, #f0f3fa);
+  box-shadow: 0 14px 38px rgba(35,49,78,.07);
+}
+.oi-platform.theme-light .oi-stat-primary { background: linear-gradient(145deg, #eee7ff, #e9f7f7); }
+.oi-platform.theme-light .oi-stat-primary>strong,
+.oi-platform.theme-light .oi-skill-bar-row>b { color: #56369a; }
+.oi-platform.theme-light .oi-skill-track { background: rgba(31,45,72,.10); }
+.oi-platform.theme-light .oi-platform-footer { color: #647188; }
+.oi-platform.theme-light .oi-bank-controls input,
+.oi-platform.theme-light .oi-bank-controls select,
+.oi-platform.theme-light .oi-problem-dialog-new,
+.oi-platform.theme-light .oi-auth-card {
+  color: #172033; background: #ffffff; border-color: var(--oi-line);
+}
+.oi-platform.theme-light .oi-bank-controls input::placeholder { color: #8490a5; }
+.oi-auth-screen.theme-light .oi-auth-card { color: #172033; background: rgba(255,255,255,.94); border-color: var(--oi-line); box-shadow: 0 25px 75px rgba(35,49,78,.12); }
+.oi-auth-screen.theme-light .oi-auth-card p,
+.oi-auth-screen.theme-light .oi-auth-card label { color: #58657b; }
+.oi-auth-screen.theme-light .oi-auth-card input { color: #172033; background: #f7f8fc; border-color: var(--oi-line); }
+.oi-auth-theme-toggle,
+.oi-workspace-theme-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1px solid var(--oi-line); border-radius: 10px; padding: 9px 12px;
+  color: var(--oi-text); background: rgba(255,255,255,.08);
+  font: 700 10px Manrope,system-ui,sans-serif; cursor: pointer; white-space: nowrap;
+}
+.oi-workspace-theme-toggle { min-height: 36px; }
+.oi-auth-theme-toggle { position: absolute; top: 24px; right: clamp(18px,4vw,48px); z-index: 3; }
+@media(max-width:620px) {
+  .oi-auth-theme-toggle { top: 14px; right: 14px; }
+  .oi-workspace-theme-toggle { padding: 8px; }
+  .oi-workspace-theme-toggle span { display: none; }
+}
