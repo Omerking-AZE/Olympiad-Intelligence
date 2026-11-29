@@ -30,6 +30,7 @@ HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
 SESSION_COOKIE = "oi_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
+ACCOUNT_LINK_TOKEN_SECONDS = 10 * 60
 MAX_BODY_BYTES = 64 * 1024
 SECRET = ensure_session_secret()
 ALLOWED_ORIGINS = {
@@ -143,14 +144,14 @@ def send_account_email(recipient, display_name, purpose, token):
         heading = "Verify your email address"
         intro = "Confirm your email address to activate your Olympiad Intelligence account."
         button = "Verify email"
-        lifetime = "This link expires in 30 minutes and can only be used once."
+        lifetime = "This link expires in 10 minutes and can only be used once."
     elif purpose == "reset_password":
         action = "reset"
         subject = "Reset your Olympiad Intelligence password"
         heading = "Reset your password"
         intro = "We received a request to reset the password for your Olympiad Intelligence account."
         button = "Choose a new password"
-        lifetime = "This link expires in 60 minutes and can only be used once."
+        lifetime = "This link expires in 10 minutes and can only be used once."
     else:
         raise ValueError("Unknown account email purpose.")
 
@@ -618,7 +619,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "INSERT INTO skill_ratings(user_id, skill_key, rating) VALUES (?, ?, 55)",
                         [(user_id, skill) for skill in SKILL_KEYS],
                     )
-                    token = issue_account_token(db, user_id, "verify_email", 30 * 60)
+                    token = issue_account_token(db, user_id, "verify_email", ACCOUNT_LINK_TOKEN_SECONDS)
                 except sqlite3.IntegrityError:
                     self.send_json(409, {"ok": False, "error": "An account with that email already exists."})
                     return
@@ -691,7 +692,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 ).fetchone()
                 token = None
                 if user and token_requests_allowed(db, user["id"], "verify_email"):
-                    token = issue_account_token(db, user["id"], "verify_email", 30 * 60)
+                    token = issue_account_token(db, user["id"], "verify_email", ACCOUNT_LINK_TOKEN_SECONDS)
             if user and token:
                 try:
                     send_account_email(user["email"], user["display_name"], "verify_email", token)
@@ -718,7 +719,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 ).fetchone()
                 token = None
                 if user and token_requests_allowed(db, user["id"], "reset_password"):
-                    token = issue_account_token(db, user["id"], "reset_password", 60 * 60)
+                    token = issue_account_token(db, user["id"], "reset_password", ACCOUNT_LINK_TOKEN_SECONDS)
             if user and token:
                 try:
                     send_account_email(user["email"], user["display_name"], "reset_password", token)

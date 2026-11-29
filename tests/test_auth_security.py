@@ -54,6 +54,23 @@ class TestAccountSecurity(unittest.TestCase):
         self.assertEqual(user["email_verified"], 1)
         self.assertEqual(user["session_version"], 0)
 
+    def test_verification_and_password_reset_links_use_ten_minutes(self):
+        self.assertEqual(app_server.ACCOUNT_LINK_TOKEN_SECONDS, 10 * 60)
+        with connect() as db:
+            user = db.execute(
+                "SELECT id FROM users WHERE email=?",
+                ("existing@example.com",),
+            ).fetchone()
+            for purpose in ("verify_email", "reset_password"):
+                token = app_server.issue_account_token(
+                    db, user["id"], purpose, app_server.ACCOUNT_LINK_TOKEN_SECONDS
+                )
+                record = db.execute(
+                    "SELECT created_at, expires_at FROM account_tokens WHERE token_hash=?",
+                    (app_server.account_token_hash(token),),
+                ).fetchone()
+                self.assertEqual(record["expires_at"] - record["created_at"], 600)
+
     def test_account_tokens_table_is_created(self):
         with connect() as db:
             tables = {

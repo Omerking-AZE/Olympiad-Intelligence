@@ -64,8 +64,8 @@ New sign-ups remain unavailable until both Apps Script and Render are configured
 ## 5. Account security behaviour
 
 - New accounts are created as unverified and cannot sign in until they open the one-use email verification link.
-- Verification links expire after 30 minutes.
-- Password reset links expire after 60 minutes and can only be used once.
+- Verification links expire after 10 minutes.
+- Password reset links expire after 10 minutes and can only be used once.
 - Only hashes of account tokens are stored in the database.
 - Passwords continue to be stored as salted PBKDF2-HMAC-SHA-256 password hashes, never as plain text.
 - A password reset increments the account session version, invalidating sessions created with the previous password.
