@@ -1,11 +1,12 @@
 import hashlib
+import json
 import os
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 # Isolate this test module's API/database import from any developer database.
 _TEST_DATA = tempfile.TemporaryDirectory(prefix="oi-auth-tests-")
@@ -84,14 +85,46 @@ class TestAccountSecurity(unittest.TestCase):
         self.assertEqual(app_server.account_token_hash(token), expected)
         self.assertNotEqual(app_server.account_token_hash(token), token)
 
-    def test_missing_smtp_configuration_is_not_ready(self):
+    def test_missing_email_api_configuration_is_not_ready(self):
         with patch.dict(os.environ, {
-            "OI_SMTP_HOST": "",
-            "OI_SMTP_FROM": "",
-            "OI_SMTP_USERNAME": "",
-            "OI_SMTP_PASSWORD": "",
+            "OI_EMAIL_API_KEY": "",
+            "OI_EMAIL_FROM": "",
         }, clear=False):
-            self.assertIsNone(app_server.smtp_configuration())
+            self.assertIsNone(app_server.email_api_configuration())
+
+    def test_email_api_configuration_uses_resend_credentials(self):
+        with patch.dict(os.environ, {
+            "OI_EMAIL_API_KEY": "test-api-key",
+            "OI_EMAIL_FROM": "no-reply@example.org",
+            "OI_EMAIL_FROM_NAME": "Olympiad Intelligence",
+        }, clear=False):
+            config = app_server.email_api_configuration()
+        self.assertEqual(config["api_key"], "test-api-key")
+        self.assertEqual(config["sender"], "no-reply@example.org")
+        self.assertEqual(config["sender_name"], "Olympiad Intelligence")
+
+    def test_account_email_uses_resend_https_api(self):
+        response = Mock()
+        response.__enter__.return_value.status = 200
+        response.__enter__.return_value.read.return_value = b'{"id":"email_test_123"}'
+        with patch.dict(os.environ, {
+            "OI_EMAIL_API_KEY": "test-api-key",
+            "OI_EMAIL_FROM": "no-reply@example.org",
+            "OI_EMAIL_FROM_NAME": "Olympiad Intelligence",
+            "OI_PUBLIC_URL": "https://olympiad-intelligence.vercel.app",
+        }, clear=False), patch.object(app_server, "urlopen", return_value=response) as send:
+            app_server.send_account_email(
+                "student@example.net", "Test Student", "verify_email", "sample-token"
+            )
+
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.resend.com/emails")
+        self.assertEqual(request.method, "POST")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-api-key")
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["to"], ["student@example.net"])
+        self.assertIn("no-reply@example.org", payload["from"])
+        self.assertIn("https://olympiad-intelligence.vercel.app/?verify=sample-token", payload["text"])
 
 
 if __name__ == "__main__":
