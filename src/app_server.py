@@ -249,7 +249,7 @@ def safe_problem(row, user_id, db, last_result=None):
     except (TypeError, json.JSONDecodeError):
         image_names = []
     statement = row["problem_text_en"] or row["problem_text_original"] or ""
-    statement = re.sub(r"!\\[[^\\]]*\\]\\(attached_image_\\d+\\.png\\)", "", statement).strip()
+    statement = re.sub(r"!\\[[^\\]]*\\]\\(attached_image_\\d+\.png\\)", "", statement).strip()
     is_english = bool(row["problem_text_en"])
     return {
         "id": row["problem_id"],
@@ -586,7 +586,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if len(name) < 2 or len(name) > 60:
                 self.send_json(400, {"ok": False, "error": "Name must be between 2 and 60 characters."})
                 return
-            if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 254:
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
                 self.send_json(400, {"ok": False, "error": "Enter a valid email address."})
                 return
             if len(password) < 10 or len(password) > 200:
@@ -674,7 +674,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
 
         if path == "/api/auth/resend-verification":
             email = str(payload.get("email", "")).strip().lower()
-            if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 254:
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
                 self.send_json(400, {"ok": False, "error": "Enter a valid email address."})
                 return
             if not smtp_configuration():
@@ -701,7 +701,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
 
         if path == "/api/auth/forgot-password":
             email = str(payload.get("email", "")).strip().lower()
-            if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 254:
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
                 self.send_json(400, {"ok": False, "error": "Enter a valid email address."})
                 return
             if not smtp_configuration():
