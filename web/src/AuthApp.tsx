@@ -117,8 +117,8 @@ function AuthScreen({
           method: "POST",
           body: JSON.stringify({ name, email, password }),
         });
-        setMessage(result.message);
         changeMode("login");
+        setMessage(result.message);
       } else if (mode === "login") {
         const result = await api<{ user: User }>("/api/auth/login", {
           method: "POST",
