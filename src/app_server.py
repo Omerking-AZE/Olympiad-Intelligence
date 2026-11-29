@@ -252,7 +252,7 @@ def google_email_is_authoritative(email, hosted_domain=None):
         return True
     domain = normalized.rsplit("@", 1)[-1] if "@" in normalized else ""
     hosted = str(hosted_domain or "").strip().lower()
-    return bool(domain and hosted and domain == hosted)
+    return bool(domain and hosted)
 
 
 def resolve_google_account(identity):
@@ -260,7 +260,8 @@ def resolve_google_account(identity):
     email = str(identity.get("email", "")).strip().lower()
     subject = str(identity.get("sub", "")).strip()
     hosted_domain = identity.get("hd")
-    if identity.get("email_verified") is not True:
+    email_verified = identity.get("email_verified")
+    if email_verified is not True and str(email_verified).lower() != "true":
         raise ValueError("Google has not verified this email address.")
     if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 254:
         raise ValueError("Google returned an invalid email address.")
