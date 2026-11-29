@@ -208,7 +208,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
           <div className="oi-public-legal-heading">
             <span className="oi-public-section-kicker">DATA & PRIVACY</span>
             <h2 id="oi-privacy-title">Privacy Policy</h2>
-            <span className="oi-public-draft-label">Last updated: 29 November 2026</span>
+            <span className="oi-public-legal-updated">Last updated: 29 November 2026</span>
           </div>
           <div className="oi-public-legal-copy">
             <p><strong>1. Who is responsible.</strong> Olympiad Intelligence is an educational project maintained by Omar Gadirli. For privacy questions or requests, contact the project owner at olympiad.intelligence@gmail.com or +994 55 613 53 51.</p>
@@ -229,7 +229,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
           <div className="oi-public-legal-heading">
             <span className="oi-public-section-kicker">SERVICE RULES</span>
             <h2 id="oi-terms-title">Terms of Service</h2>
-            <span className="oi-public-draft-label">Last updated: 29 November 2026</span>
+            <span className="oi-public-legal-updated">Last updated: 29 November 2026</span>
           </div>
           <div className="oi-public-legal-copy">
             <p><strong>1. Agreement and eligibility.</strong> These Terms govern your use of Olympiad Intelligence. By creating an account or using the service, you agree to follow them. Do not create an account if you are under 13. If you are under 18, you should review these Terms with a parent or legal guardian and obtain their permission where required by applicable law. If you do not agree, do not use the account features.</p>
