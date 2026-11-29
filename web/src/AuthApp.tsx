@@ -104,6 +104,9 @@ async function downloadCard(profile: StudentIntelligence) {
 
 type AuthMode = "login" | "signup" | "forgot" | "reset" | "resend";
 
+// Keep Google authentication dormant until the owner is ready to configure Google Cloud.
+const GOOGLE_AUTH_UI_ENABLED = false;
+
 
 type GoogleCredentialResponse = { credential?: string };
 type GoogleIdentityApi = {
@@ -238,6 +241,7 @@ function AuthScreen({
   const [googleClientId, setGoogleClientId] = useState("");
 
   useEffect(() => {
+    if (!GOOGLE_AUTH_UI_ENABLED) return;
     let active = true;
     api<{ enabled: boolean; client_id?: string | null }>("/api/auth/google/config")
       .then((config) => {
@@ -430,7 +434,7 @@ function AuthScreen({
         </button>
       </form>
 
-      {(mode === "login" || mode === "signup") && (
+      {GOOGLE_AUTH_UI_ENABLED && (mode === "login" || mode === "signup") && (
         <div className={"oi-google-auth" + (busy ? " is-busy" : "")}>
           <div className="oi-google-divider"><span>OR</span></div>
           {googleClientId ? (
