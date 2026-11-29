@@ -246,7 +246,7 @@ def verify_google_id_token(credential, client_id):
 
 
 def google_email_is_authoritative(email, hosted_domain=None):
-    """Only auto-verify Google identities for Gmail or matching Workspace domains."""
+    """Only auto-verify Google identities for Gmail or verified Workspace accounts."""
     normalized = str(email or "").strip().lower()
     if normalized.endswith("@gmail.com"):
         return True
@@ -263,7 +263,7 @@ def resolve_google_account(identity):
     email_verified = identity.get("email_verified")
     if email_verified is not True and str(email_verified).lower() != "true":
         raise ValueError("Google has not verified this email address.")
-    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 254:
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
         raise ValueError("Google returned an invalid email address.")
     if not subject or len(subject) > 255:
         raise ValueError("Google returned an invalid account identifier.")
