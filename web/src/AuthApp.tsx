@@ -210,10 +210,10 @@ function AuthScreen({
           ? "Resend verification"
           : "Sign in";
 
-  return <main className="oi-auth-screen">
+  return <main className={`oi-auth-screen ${theme === "light" ? "theme-light" : ""}`}>
     {onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← Back to website</button>}
     <div className="oi-auth-orbit oi-auth-orbit-a"/><div className="oi-auth-orbit oi-auth-orbit-b"/>
-    <section className="oi-auth-card">
+    <button className="oi-auth-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀ Light mode" : "☾ Dark mode"}</button>\n    <section className="oi-auth-card">
       <div className="oi-auth-brand"><span>∑</span><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
       <div className="oi-auth-eyebrow">YOUR PERSONAL MATHEMATICS PROFILE</div>
       <h1>{heading}</h1>
