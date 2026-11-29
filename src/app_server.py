@@ -13,17 +13,16 @@ import math
 import os
 import re
 import secrets
-import smtplib
 import sqlite3
 import time
 from datetime import datetime, timezone
-from email.message import EmailMessage
-from email.utils import formataddr
 from html import escape as html_escape
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.request import Request, urlopen
 
 from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, ensure_session_secret, init_db
 
@@ -83,26 +82,17 @@ def read_session(token):
         return None
 
 
-def smtp_configuration():
-    host = os.getenv("OI_SMTP_HOST", "").strip()
-    sender = os.getenv("OI_SMTP_FROM", "").strip()
-    username = os.getenv("OI_SMTP_USERNAME", "").strip()
-    password = os.getenv("OI_SMTP_PASSWORD", "")
-    if not host or not sender or bool(username) != bool(password):
-        return None
-    try:
-        port = int(os.getenv("OI_SMTP_PORT", "587"))
-    except ValueError:
+def email_api_configuration():
+    """Return the Resend HTTPS API configuration, or None until fully configured."""
+    api_key = os.getenv("OI_EMAIL_API_KEY", "").strip()
+    sender = os.getenv("OI_EMAIL_FROM", "").strip()
+    if not api_key or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", sender):
         return None
     return {
-        "host": host,
-        "port": port,
+        "api_key": api_key,
         "sender": sender,
-        "sender_name": os.getenv("OI_SMTP_FROM_NAME", "Olympiad Intelligence").strip(),
-        "username": username,
-        "password": password,
-        "use_ssl": os.getenv("OI_SMTP_USE_SSL", "1" if port == 465 else "0") == "1",
-        "starttls": os.getenv("OI_SMTP_STARTTLS", "1") == "1",
+        "sender_name": os.getenv("OI_EMAIL_FROM_NAME", "Olympiad Intelligence").strip()
+        or "Olympiad Intelligence",
     }
 
 
@@ -137,10 +127,10 @@ def token_requests_allowed(db, user_id, purpose, limit=3):
 
 
 def send_account_email(recipient, display_name, purpose, token):
-    """Deliver a short-lived verification or password-reset link over configured SMTP."""
-    config = smtp_configuration()
+    """Send account email through Resend's HTTPS API (port 443)."""
+    config = email_api_configuration()
     if not config:
-        raise RuntimeError("SMTP email delivery is not configured.")
+        raise RuntimeError("Email API delivery is not configured.")
 
     base_url = os.getenv(
         "OI_PUBLIC_URL", "https://olympiad-intelligence.vercel.app"
@@ -165,17 +155,7 @@ def send_account_email(recipient, display_name, purpose, token):
     link = f"{base_url}/?{action}={quote(token, safe='')}"
     safe_name = html_escape(display_name or "there")
     safe_link = html_escape(link, quote=True)
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = formataddr((config["sender_name"], config["sender"]))
-    message["To"] = recipient
-    message.set_content(
-        f"Hello {display_name or 'there'},\n\n{intro}\n\n{link}\n\n{lifetime}\n"
-        "If you did not request this, you can ignore this message.\n\n"
-        "Olympiad Intelligence"
-    )
-    message.add_alternative(
-        f"""<!doctype html>
+    html_content = f"""<!doctype html>
 <html><body style="margin:0;padding:32px;background:#090d18;color:#f1f4ff;font-family:Arial,sans-serif">
   <div style="max-width:560px;margin:auto;padding:32px;border:1px solid #29334a;border-radius:18px;background:#111a2b">
     <p style="color:#b39aff;font-size:12px;letter-spacing:2px">OLYMPIAD INTELLIGENCE</p>
@@ -186,25 +166,48 @@ def send_account_email(recipient, display_name, purpose, token):
     <p style="color:#97a5bf;font-size:12px">{lifetime}</p>
     <p style="color:#97a5bf;font-size:12px">If you did not request this, you can ignore this message.</p>
   </div>
-</body></html>""",
-        subtype="html",
+</body></html>"""
+    text_content = (
+        f"Hello {display_name or 'there'},\n\n{intro}\n\n{link}\n\n{lifetime}\n"
+        "If you did not request this, you can ignore this message.\n\n"
+        "Olympiad Intelligence"
+    )
+    payload = {
+        "from": f"{config['sender_name']} <{config['sender']}>",
+        "to": [recipient],
+        "subject": subject,
+        "html": html_content,
+        "text": text_content,
+    }
+    request = Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {config['api_key']}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
     )
 
-    if config["use_ssl"]:
-        with smtplib.SMTP_SSL(config["host"], config["port"], timeout=20) as smtp:
-            if config["username"]:
-                smtp.login(config["username"], config["password"])
-            smtp.send_message(message)
-    else:
-        with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
-            smtp.ehlo()
-            if config["starttls"]:
-                smtp.starttls()
-                smtp.ehlo()
-            if config["username"]:
-                smtp.login(config["username"], config["password"])
-            smtp.send_message(message)
-
+    try:
+        with urlopen(request, timeout=20) as response:
+            status = int(response.status)
+            response_body = response.read(64 * 1024)
+        if not 200 <= status < 300:
+            raise RuntimeError(f"Email API request failed (HTTP {status}).")
+        result = json.loads(response_body.decode("utf-8"))
+        if not isinstance(result, dict) or not result.get("id"):
+            raise RuntimeError("Email API returned an unexpected response.")
+    except HTTPError as error:
+        # Do not log provider response bodies: they can contain account metadata.
+        raise RuntimeError(f"Email API rejected the message (HTTP {error.code}).") from None
+    except URLError as error:
+        raise RuntimeError("Could not connect to the email API over HTTPS.") from error
+    except (TimeoutError, OSError) as error:
+        raise RuntimeError("The email API connection failed.") from error
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RuntimeError("Email API returned an invalid response.") from error
 
 def password_digest(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310_000)
@@ -592,8 +595,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if len(password) < 10 or len(password) > 200:
                 self.send_json(400, {"ok": False, "error": "Use a password with at least 10 characters."})
                 return
-            if not smtp_configuration():
-                self.send_json(503, {"ok": False, "error": "Email verification is not configured yet. Please try again later."})
+            if not email_api_configuration():
+                self.send_json(503, {"ok": False, "error": "Email delivery is not configured yet. Please try again later."})
                 return
 
             salt = secrets.token_bytes(16)
@@ -621,7 +624,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             try:
                 send_account_email(email, name, "verify_email", token)
             except Exception as error:
-                print("[OI Auth] Verification email delivery failed:", type(error).__name__)
+                print("[OI Auth] Verification email delivery failed:", str(error))
                 self.send_json(503, {
                     "ok": False,
                     "error": "Your account was created, but the verification email could not be sent. Use the resend option after email delivery is restored.",
@@ -677,7 +680,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
                 self.send_json(400, {"ok": False, "error": "Enter a valid email address."})
                 return
-            if not smtp_configuration():
+            if not email_api_configuration():
                 self.send_json(503, {"ok": False, "error": "Email delivery is temporarily unavailable."})
                 return
             with connect() as db:
@@ -692,7 +695,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 try:
                     send_account_email(user["email"], user["display_name"], "verify_email", token)
                 except Exception as error:
-                    print("[OI Auth] Verification resend failed:", type(error).__name__)
+                    print("[OI Auth] Verification resend failed:", str(error))
             self.send_json(200, {
                 "ok": True,
                 "message": "If that address belongs to an unverified account, a verification link has been sent.",
@@ -704,7 +707,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
                 self.send_json(400, {"ok": False, "error": "Enter a valid email address."})
                 return
-            if not smtp_configuration():
+            if not email_api_configuration():
                 self.send_json(503, {"ok": False, "error": "Password recovery email is temporarily unavailable."})
                 return
             with connect() as db:
@@ -719,7 +722,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 try:
                     send_account_email(user["email"], user["display_name"], "reset_password", token)
                 except Exception as error:
-                    print("[OI Auth] Password reset email delivery failed:", type(error).__name__)
+                    print("[OI Auth] Password reset email delivery failed:", str(error))
             # Do not reveal whether an account exists for the supplied address.
             self.send_json(200, {
                 "ok": True,
