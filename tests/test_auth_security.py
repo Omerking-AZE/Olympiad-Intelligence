@@ -53,6 +53,7 @@ class TestAccountSecurity(unittest.TestCase):
             ).fetchone()
         self.assertEqual(user["email_verified"], 1)
         self.assertEqual(user["session_version"], 0)
+        self.assertIsNone(user["google_sub"])
 
     def test_verification_and_password_reset_links_use_ten_minutes(self):
         self.assertEqual(app_server.ACCOUNT_LINK_TOKEN_SECONDS, 10 * 60)
@@ -161,6 +162,129 @@ class TestAccountSecurity(unittest.TestCase):
             payload["text"],
         )
         self.assertIn("Verify email", payload["html"])
+
+
+    def test_google_email_authority_only_accepts_gmail_or_workspace(self):
+        self.assertTrue(app_server.google_email_is_authoritative("student@gmail.com"))
+        self.assertTrue(app_server.google_email_is_authoritative("student@school.edu", "school.edu"))
+        self.assertFalse(app_server.google_email_is_authoritative("student@example.com"))
+        self.assertFalse(app_server.google_email_is_authoritative("student@example.com", None))
+
+    def test_google_signin_creates_a_verified_account_and_skill_ratings(self):
+        identity = {
+            "sub": "google-sub-new-student",
+            "email": "google-new-student@gmail.com",
+            "email_verified": True,
+            "name": "Google Student",
+        }
+        user = app_server.resolve_google_account(identity)
+        self.assertEqual(user["email"], identity["email"])
+        self.assertEqual(user["display_name"], "Google Student")
+        with connect() as db:
+            stored = db.execute(
+                "SELECT email_verified, google_sub FROM users WHERE id=?",
+                (user["id"],),
+            ).fetchone()
+            skill_count = db.execute(
+                "SELECT COUNT(*) FROM skill_ratings WHERE user_id=?",
+                (user["id"],),
+            ).fetchone()[0]
+        self.assertEqual(stored["email_verified"], 1)
+        self.assertEqual(stored["google_sub"], identity["sub"])
+        self.assertEqual(skill_count, len(app_server.SKILL_KEYS))
+
+    def test_google_signin_links_existing_unverified_account_and_revokes_old_verify_link(self):
+        email = "pending-google-link@gmail.com"
+        salt = b"pending-user-salt"
+        with connect() as db:
+            cursor = db.execute(
+                """
+                INSERT INTO users(
+                    email, display_name, password_salt, password_hash,
+                    created_at, email_verified
+                ) VALUES (?, ?, ?, ?, ?, 0)
+                """,
+                (
+                    email,
+                    "Pending student",
+                    salt,
+                    app_server.password_digest("a-long-existing-password", salt),
+                    "2026-01-01T00:00:00+00:00",
+                ),
+            )
+            user_id = cursor.lastrowid
+            verify_token = app_server.issue_account_token(
+                db, user_id, "verify_email", app_server.ACCOUNT_LINK_TOKEN_SECONDS
+            )
+        linked = app_server.resolve_google_account({
+            "sub": "google-sub-linked-student",
+            "email": email,
+            "email_verified": True,
+            "name": "Pending student",
+        })
+        self.assertEqual(linked["id"], user_id)
+        with connect() as db:
+            stored = db.execute(
+                "SELECT email_verified, google_sub FROM users WHERE id=?",
+                (user_id,),
+            ).fetchone()
+            token = db.execute(
+                "SELECT used_at FROM account_tokens WHERE token_hash=?",
+                (app_server.account_token_hash(verify_token),),
+            ).fetchone()
+        self.assertEqual(stored["email_verified"], 1)
+        self.assertEqual(stored["google_sub"], "google-sub-linked-student")
+        self.assertIsNotNone(token["used_at"])
+
+    def test_google_identity_without_verified_email_is_rejected(self):
+        with self.assertRaises(ValueError):
+            app_server.resolve_google_account({
+                "sub": "google-sub-unverified",
+                "email": "not-verified@gmail.com",
+                "email_verified": False,
+            })
+
+    def test_google_identity_for_untrusted_external_email_is_rejected(self):
+        with self.assertRaises(ValueError):
+            app_server.resolve_google_account({
+                "sub": "google-sub-external-email",
+                "email": "student@example.com",
+                "email_verified": True,
+            })
+
+    def test_google_subject_cannot_be_linked_to_two_profiles(self):
+        first = app_server.resolve_google_account({
+            "sub": "google-sub-unique",
+            "email": "first-google-owner@gmail.com",
+            "email_verified": True,
+            "name": "First Owner",
+        })
+        with self.assertRaises(ValueError):
+            app_server.resolve_google_account({
+                "sub": "google-sub-different",
+                "email": "first-google-owner@gmail.com",
+                "email_verified": True,
+                "name": "Different Owner",
+            })
+        with self.assertRaises(ValueError):
+            app_server.resolve_google_account({
+                "sub": "google-sub-unique",
+                "email": "another-google-owner@gmail.com",
+                "email_verified": True,
+                "name": "Different Email",
+            })
+        self.assertGreater(first["id"], 0)
+
+    def test_google_client_id_configuration_is_optional(self):
+        with patch.dict(os.environ, {"OI_GOOGLE_CLIENT_ID": ""}, clear=False):
+            self.assertIsNone(app_server.google_client_id())
+        with patch.dict(os.environ, {
+            "OI_GOOGLE_CLIENT_ID": "123456789-example.apps.googleusercontent.com",
+        }, clear=False):
+            self.assertEqual(
+                app_server.google_client_id(),
+                "123456789-example.apps.googleusercontent.com",
+            )
 
 
 if __name__ == "__main__":
