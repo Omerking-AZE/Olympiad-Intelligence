@@ -480,7 +480,7 @@ function PlayerCard({ profile, onDownload }: { profile: StudentIntelligence; onD
       <div className="oi-fifa-stats">{SKILLS.map(([key,code,label])=><div key={key}><span>{code}</span><strong>{Math.round(profile.skill_ratings?.[key] ?? 55)}</strong><small>{t(label)}</small></div>)}</div>
       <div className="oi-fifa-bottom"><span>{profile.problems_solved} {t("SOLVED")}</span><span>{profile.problems_attempted} {t("ATTEMPTS")}</span></div>
     </div>
-    <div className="oi-card-note"><strong>{t("About this rating")}</strong><p>{t("Your overall rating is a {t("personal practice index")} based on your eight skill areas. It is not an official contest score or a comparison with other students.")}</p></div>
+    <div className="oi-card-note"><strong>{t("About this rating")}</strong><p>{t("Your overall rating is a personal practice index based on your eight skill areas. It is not an official contest score or a comparison with other students.")}</p></div>
     <button className="oi-secondary-cta oi-card-expand" onClick={()=>setExpanded(v=>!v)} type="button">{expanded ? t("Hide card details −") : t("How the card is calculated +")}</button>
     {expanded && <div className="oi-card-note"><p>{t("New accounts begin with a neutral baseline. Recording a problem as solved or attempted updates the corresponding domain rating. Repeated submissions of the same problem are prevented so one task cannot inflate your score indefinitely.")}</p></div>}
   </section>;
@@ -496,7 +496,7 @@ function ProblemDialog({ problem, onClose, onRecorded }: {
     try {
       const payload=await api<{profile:StudentIntelligence}>("/api/attempts",{method:"POST",body:JSON.stringify({problem_id:problem.problem_id,result})});
       onRecorded(payload.profile);
-    } catch(reason) {setError(reason instanceof Error?reason.message:"{t("Could not save this attempt.")}");}
+    } catch(reason) {setError(reason instanceof Error?reason.message:t("Could not save this attempt."));}
     finally {setBusy(false);}
   }
   return <div className="oi-dialog-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
@@ -604,7 +604,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
         <div className="oi-welcome-heading"><div><span className="oi-eyebrow">{t("YOUR MATHEMATICS WORKSPACE")}</span><h1>{greeting}</h1><p>{t("Explore your skills, build a problem-solving record, and let your profile reflect the work you put in.")}</p></div><div className="oi-welcome-symbol">∑</div></div>
         <div className="oi-stats-grid">
           <article className="oi-stat-card oi-stat-primary"><span>{t("OVERALL RATING")}</span><strong>{profile.overall_rating}<small> OVR</small></strong><p>{tierFor(profile.overall_rating)} · {t("personal practice index")}</p></article>
-          <article className="oi-stat-card"><span>PROBLEMS {t("SOLVED")}</span><strong>{profile.problems_solved}</strong><p>{t("Marked as solved in your profile")}</p></article>
+          <article className="oi-stat-card"><span>{t("PROBLEMS SOLVED")}</span><strong>{profile.problems_solved}</strong><p>{t("Marked as solved in your profile")}</p></article>
           <article className="oi-stat-card"><span>{t("ATTEMPTS RECORDED")}</span><strong>{profile.problems_attempted}</strong><p>{t("Unique problems attempted")}</p></article>
           <article className="oi-stat-card"><span>{t("SKILLS MEASURED")}</span><strong>{8-profile.unknown_skills.length}<small> / 8</small></strong><p>{t("Domains with recorded practice")}</p></article>
         </div>
