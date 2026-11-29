@@ -103,6 +103,13 @@ const translations: Partial<Record<LanguageCode, Dictionary>> = {
 
 const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
   es: {
+    "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "Este elemento se muestra en su idioma original ({language}). Sigue el paso de traducción de la guía de configuración para crear un texto en inglés.",
+    "Recorded: ": "Registrado: ",
+    "Solved": "Resuelto",
+    "Discrete": "Discreta",
+    "Combinatorics": "Combinatoria",
+    "Calculus": "Cálculo",
+    "Discrete mathematics": "Matemáticas discretas",
     "Choose language": "Elegir idioma",
     "Number theory": "Teoría de números",
     "Discrete mathematics": "Matemáticas discretas",
@@ -157,6 +164,13 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "Mathematical thinking · Practice · Progress":"Pensamiento matemático · Práctica · Progreso","Olympiad Intelligence home":"Inicio de Olympiad Intelligence","Main navigation":"Navegación principal","Illustration of a mathematics skill profile":"Ilustración de un perfil de habilidades matemáticas","Omar Gadirli, founder of Olympiad Intelligence":"Omar Gadirli, fundador de Olympiad Intelligence","Privacy Policy":"Política de privacidad","Terms of Service":"Condiciones del servicio"
   },
   tr: {
+    "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "Bu içerik kaynak dili olan {language} dilinde gösteriliyor. İngilizce metin oluşturmak için kurulum kılavuzundaki çeviri adımını çalıştır.",
+    "Recorded: ": "Kaydedildi: ",
+    "Solved": "Çözüldü",
+    "Discrete": "Ayrık",
+    "Combinatorics": "Kombinatorik",
+    "Calculus": "Kalkülüs",
+    "Discrete mathematics": "Ayrık matematik",
     "Choose language": "Dil seç",
     "Number theory": "Sayılar teorisi",
     "Discrete mathematics": "Ayrık matematik",
@@ -209,6 +223,13 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "Mathematical thinking · Practice · Progress":"Matematiksel düşünme · Çalışma · İlerleme","Olympiad Intelligence home":"Olympiad Intelligence ana sayfa","Main navigation":"Ana navigasyon","Illustration of a mathematics skill profile":"Matematik beceri profilinin görseli","Omar Gadirli, founder of Olympiad Intelligence":"Olympiad Intelligence kurucusu Omar Gadirli"
   },
   az: {
+    "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "Bu element mənbə dili olan {language} dilində göstərilir. İngilis dilində mətn yaratmaq üçün quraşdırma təlimatındakı tərcümə addımını icra et.",
+    "Recorded: ": "Qeyd edildi: ",
+    "Solved": "Həll edilib",
+    "Discrete": "Diskret",
+    "Combinatorics": "Kombinatorika",
+    "Calculus": "Riyazi analiz",
+    "Discrete mathematics": "Diskret riyaziyyat",
     "Choose language": "Dil seç",
     "Number theory": "Ədədlər nəzəriyyəsi",
     "Discrete mathematics": "Diskret riyaziyyat",
@@ -261,6 +282,13 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "Mathematical thinking · Practice · Progress":"Riyazi düşüncə · Məşq · İrəliləyiş","Olympiad Intelligence home":"Olympiad Intelligence ana səhifə","Main navigation":"Əsas naviqasiya","Illustration of a mathematics skill profile":"Riyazi bacarıq profilinin təsviri","Omar Gadirli, founder of Olympiad Intelligence":"Olympiad Intelligence təsisçisi Omar Qədirli"
   },
   zh: {
+    "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "此内容以其原始语言（{language}）显示。请按照设置指南中的翻译步骤生成英文文本。",
+    "Recorded: ": "已记录：",
+    "Solved": "已解决",
+    "Discrete": "离散数学",
+    "Combinatorics": "组合数学",
+    "Calculus": "微积分",
+    "Discrete mathematics": "离散数学",
     "Choose language": "选择语言",
     "Number theory": "数论",
     "Discrete mathematics": "离散数学",
@@ -313,6 +341,13 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "Mathematical thinking · Practice · Progress":"数学思维 · 练习 · 进步","Olympiad Intelligence home":"Olympiad Intelligence 首页","Main navigation":"主导航","Illustration of a mathematics skill profile":"数学能力档案示意图","Omar Gadirli, founder of Olympiad Intelligence":"Olympiad Intelligence 创始人 Omar Gadirli"
   },
   ru: {
+    "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "Этот материал отображается на исходном языке ({language}). Чтобы создать английский текст, выполни шаг перевода из руководства по настройке.",
+    "Recorded: ": "Записано: ",
+    "Solved": "Решено",
+    "Discrete": "Дискретная математика",
+    "Combinatorics": "Комбинаторика",
+    "Calculus": "Математический анализ",
+    "Discrete mathematics": "Дискретная математика",
     "Choose language": "Выбрать язык",
     "Number theory": "Теория чисел",
     "Discrete mathematics": "Дискретная математика",
@@ -365,6 +400,13 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "Mathematical thinking · Practice · Progress":"Математическое мышление · Практика · Прогресс","Olympiad Intelligence home":"Главная Olympiad Intelligence","Main navigation":"Основная навигация","Illustration of a mathematics skill profile":"Иллюстрация профиля математических навыков","Omar Gadirli, founder of Olympiad Intelligence":"Омар Гадирли, основатель Olympiad Intelligence"
   },
   fr: {
+    "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "Cet élément est affiché dans sa langue source ({language}). Suivez l’étape de traduction du guide de configuration pour créer un texte en anglais.",
+    "Recorded: ": "Enregistré : ",
+    "Solved": "Résolu",
+    "Discrete": "Discrètes",
+    "Combinatorics": "Combinatoire",
+    "Calculus": "Calcul",
+    "Discrete mathematics": "Mathématiques discrètes",
     "Choose language": "Choisir la langue",
     "Number theory": "Théorie des nombres",
     "Discrete mathematics": "Mathématiques discrètes",
@@ -417,6 +459,13 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "Mathematical thinking · Practice · Progress":"Réflexion mathématique · Entraînement · Progrès","Olympiad Intelligence home":"Accueil Olympiad Intelligence","Main navigation":"Navigation principale","Illustration of a mathematics skill profile":"Illustration d’un profil de compétences mathématiques","Omar Gadirli, founder of Olympiad Intelligence":"Omar Gadirli, fondateur d’Olympiad Intelligence"
   },
   de: {
+    "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "Dieser Eintrag wird in seiner Ausgangssprache ({language}) angezeigt. Führe den Übersetzungsschritt in der Einrichtungsanleitung aus, um einen englischen Text zu erstellen.",
+    "Recorded: ": "Erfasst: ",
+    "Solved": "Gelöst",
+    "Discrete": "Diskrete Mathematik",
+    "Combinatorics": "Kombinatorik",
+    "Calculus": "Analysis",
+    "Discrete mathematics": "Diskrete Mathematik",
     "Choose language": "Sprache auswählen",
     "Number theory": "Zahlentheorie",
     "Discrete mathematics": "Diskrete Mathematik",
