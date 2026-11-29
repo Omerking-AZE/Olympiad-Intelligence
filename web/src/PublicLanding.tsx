@@ -1,4 +1,5 @@
 import "./PublicLanding.css";
+import { LanguageSwitcher, useLanguage } from "./i18n";
 
 type PublicLandingProps = {
   onLogin: () => void;
@@ -72,10 +73,11 @@ const faqs = [
 ];
 
 export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps) {
+  const { t } = useLanguage();
   return (
     <div className="oi-public-site">
       <header className="oi-public-header">
-        <a className="oi-public-brand" href="#home" aria-label="Olympiad Intelligence home">
+        <a className="oi-public-brand" href="#home" aria-label={t("Olympiad Intelligence home")}>
           <span className="oi-public-brand-mark">∑</span>
           <span className="oi-public-brand-copy">
             <strong>OLYMPIAD</strong>
@@ -83,79 +85,80 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
           </span>
         </a>
 
-        <nav className="oi-public-nav" aria-label="Main navigation">
-          <a href="#home">Home</a>
-          <a href="#features">Platform</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#faq">FAQ</a>
-          <a href="#about">About</a>
-          <a href="#founder">Founder</a>
-          <a href="#contact-owner">Contact owner</a>
+        <nav className="oi-public-nav" aria-label={t("Main navigation")}>
+          <a href="#home">{t("Home")}</a>
+          <a href="#features">{t("Platform")}</a>
+          <a href="#how-it-works">{t("How it works")}</a>
+          <a href="#faq">{t("FAQ")}</a>
+          <a href="#about">{t("About")}</a>
+          <a href="#founder">{t("Founder")}</a>
+          <a href="#contact-owner">{t("Contact owner")}</a>
         </nav>
 
+        <LanguageSwitcher />
+
         <div className="oi-public-auth-actions">
-          <button className="oi-public-login" type="button" onClick={onLogin}>Log in</button>
-          <button className="oi-public-signup" type="button" onClick={onSignup}>Sign up <span>↗</span></button>
+          <button className="oi-public-login" type="button" onClick={onLogin}>{t("Log in")}</button>
+          <button className="oi-public-signup" type="button" onClick={onSignup}>{t("Sign up")} <span>↗</span></button>
         </div>
       </header>
 
       <main>
         <section className="oi-public-hero" id="home" aria-labelledby="oi-public-title">
           <div className="oi-public-hero-copy">
-            <div className="oi-public-eyebrow"><span /> A focused space for mathematical growth</div>
-            <h1 id="oi-public-title">Think deeper.<br /><em>Go further.</em></h1>
+            <div className="oi-public-eyebrow"><span /> {t("A focused space for mathematical growth")}</div>
+            <h1 id="oi-public-title">{t("Think deeper.")}<br /><em>{t("Go further.")}</em></h1>
             <p className="oi-public-lead">
-              Olympiad Intelligence helps students explore challenging mathematics,
-              understand their skills, and make every practice session count.
+              {t("Olympiad Intelligence helps students explore challenging mathematics, understand their skills, and make every practice session count.")}
             </p>
             <div className="oi-public-hero-actions">
-              <button className="oi-public-primary" type="button" onClick={onSignup}>Create your account <span>↗</span></button>
-              <button className="oi-public-secondary" type="button" onClick={onLogin}>I already have an account</button>
+              <button className="oi-public-primary" type="button" onClick={onSignup}>{t("Create your account")} <span>↗</span></button>
+              <button className="oi-public-secondary" type="button" onClick={onLogin}>{t("I already have an account")}</button>
             </div>
             <div className="oi-public-proofline">
               <span className="oi-public-proof-mark">✦</span>
-              <span>Practice with purpose</span>
+              <span>{t("Practice with purpose")}</span>
               <i />
-              <span>Learn from every problem</span>
+              <span>{t("Learn from every problem")}</span>
             </div>
           </div>
 
-          <div className="oi-public-visual" aria-label="Illustration of a mathematics skill profile">
+          <div className="oi-public-visual" aria-label={t("Illustration of a mathematics skill profile")}>
             <div className="oi-public-orbit oi-public-orbit-one" />
             <div className="oi-public-orbit oi-public-orbit-two" />
             <div className="oi-public-glow" />
             <div className="oi-public-profile-card">
               <div className="oi-public-card-top">
                 <span>∑ &nbsp; OLYMPIAD INTELLIGENCE</span>
-                <span className="oi-public-sample">SAMPLE</span>
+                <span className="oi-public-sample">{t("SAMPLE")}</span>
               </div>
               <div className="oi-public-card-rating">
-                <div><small>PERSONAL RATING</small><strong>87</strong><span>OVR · ILLUSTRATIVE</span></div>
+                <div><small>{t("PERSONAL RATING")}</small><strong>87</strong><span>{t("OVR · ILLUSTRATIVE")}</span></div>
                 <div className="oi-public-card-symbol">∑</div>
               </div>
               <div className="oi-public-card-rule" />
-              <div className="oi-public-card-label">MATHEMATICAL SKILL PROFILE</div>
-              <div className="oi-public-skill"><span>ALGEBRA</span><i><b style={{ width: "82%" }} /></i><strong>82</strong></div>
-              <div className="oi-public-skill"><span>GEOMETRY</span><i><b style={{ width: "74%" }} /></i><strong>74</strong></div>
-              <div className="oi-public-skill"><span>NUMBER THEORY</span><i><b style={{ width: "91%" }} /></i><strong>91</strong></div>
-              <div className="oi-public-skill"><span>PROOF</span><i><b style={{ width: "68%" }} /></i><strong>68</strong></div>
-              <div className="oi-public-card-bottom"><span>SKILLS, NOT SHORTCUTS.</span><span>01 / 08</span></div>
+              <div className="oi-public-card-label">{t("MATHEMATICAL SKILL PROFILE")}</div>
+              <div className="oi-public-skill"><span>{t("Algebra").toUpperCase()}</span><i><b style={{ width: "82%" }} /></i><strong>82</strong></div>
+              <div className="oi-public-skill"><span>{t("Geometry").toUpperCase()}</span><i><b style={{ width: "74%" }} /></i><strong>74</strong></div>
+              <div className="oi-public-skill"><span>{t("NUMBER THEORY")}</span><i><b style={{ width: "91%" }} /></i><strong>91</strong></div>
+              <div className="oi-public-skill"><span>{t("Proof").toUpperCase()}</span><i><b style={{ width: "68%" }} /></i><strong>68</strong></div>
+              <div className="oi-public-card-bottom"><span>{t("SKILLS, NOT SHORTCUTS.")}</span><span>01 / 08</span></div>
             </div>
-            <div className="oi-public-float-tag"><span>✦</span> Built around your progress</div>
+            <div className="oi-public-float-tag"><span>✦</span> {t("Built around your progress")}</div>
           </div>
         </section>
 
         <section className="oi-public-features" id="features" aria-labelledby="oi-public-features-title">
           <div className="oi-public-section-heading">
-            <span className="oi-public-section-kicker">THE PLATFORM</span>
-            <h2 id="oi-public-features-title">A better way to approach<br /><em>every challenge.</em></h2>
+            <span className="oi-public-section-kicker">{t("THE PLATFORM")}</span>
+            <h2 id="oi-public-features-title">{t("A better way to approach")}<br /><em>{t("every challenge.")}</em></h2>
           </div>
           <div className="oi-public-feature-grid">
             {features.map((feature) => (
               <article className="oi-public-feature" key={feature.number}>
                 <div className="oi-public-feature-top"><span>{feature.number} / 03</span><b>{feature.mark}</b></div>
-                <h3>{feature.title}</h3>
-                <p>{feature.description}</p>
+                <h3>{t(feature.title)}</h3>
+                <p>{t(feature.description)}</p>
               </article>
             ))}
           </div>
@@ -163,91 +166,80 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
 
         <section className="oi-public-how" id="how-it-works" aria-labelledby="oi-how-title">
           <div className="oi-public-section-heading">
-            <span className="oi-public-section-kicker">HOW IT WORKS</span>
-            <h2 id="oi-how-title">Small steps.<br /><em>Meaningful progress.</em></h2>
+            <span className="oi-public-section-kicker">{t("HOW IT WORKS")}</span>
+            <h2 id="oi-how-title">{t("Small steps.")}<br /><em>{t("Meaningful progress.")}</em></h2>
           </div>
           <div className="oi-public-steps">
             {steps.map((step) => (
               <article className="oi-public-step" key={step.number}>
                 <span>{step.number}</span>
-                <h3>{step.title}</h3>
-                <p>{step.description}</p>
+                <h3>{t(step.title)}</h3>
+                <p>{t(step.description)}</p>
               </article>
             ))}
           </div>
           <p className="oi-public-method-note">
-            Ratings are estimates, not official results. They become more informative as you record more practice.
+            {t("Ratings are estimates, not official results. They become more informative as you record more practice.")}
           </p>
         </section>
 
         <section className="oi-public-faq" id="faq" aria-labelledby="oi-faq-title">
           <div className="oi-public-section-heading">
-            <span className="oi-public-section-kicker">QUESTIONS</span>
-            <h2 id="oi-faq-title">Good to <em>know.</em></h2>
+            <span className="oi-public-section-kicker">{t("QUESTIONS")}</span>
+            <h2 id="oi-faq-title">{t("Good to")} <em>{t("know.")}</em></h2>
           </div>
           <div className="oi-public-faq-list">
             {faqs.map((faq) => (
               <details className="oi-public-faq-item" key={faq.question}>
-                <summary>{faq.question}<span aria-hidden="true">＋</span></summary>
-                <p>{faq.answer}</p>
+                <summary>{t(faq.question)}<span aria-hidden="true">＋</span></summary>
+                <p>{t(faq.answer)}</p>
               </details>
             ))}
           </div>
         </section>
 
         <section className="oi-public-about" id="about" aria-labelledby="oi-about-title">
-          <span className="oi-public-section-kicker">ABOUT THE PROJECT / 01</span>
-          <h2 id="oi-about-title">A more intelligent way to approach mathematical olympiads.</h2>
+          <span className="oi-public-section-kicker">{t("ABOUT THE PROJECT / 01")}</span>
+          <h2 id="oi-about-title">{t("A more intelligent way to approach mathematical olympiads.")}</h2>
           <p>
-            Olympiad Intelligence is an independent educational technology project exploring how
-            mathematics, programming, and data can make olympiad preparation more structured.
-            It helps students discover problems, reflect on their skills, and make their practice
-            more purposeful. Its indicators are learning tools, not official contest ratings.
+            {t("Olympiad Intelligence is an independent educational technology project exploring how mathematics, programming, and data can make olympiad preparation more structured. It helps students discover problems, reflect on their skills, and make their practice more purposeful. Its indicators are learning tools, not official contest ratings.")}
           </p>
           <div className="oi-public-about-tags">
-            <span>MATHEMATICS</span><span>DATA & AI</span><span>PROBLEM SOLVING</span>
+            <span>{t("MATHEMATICS")}</span><span>{t("DATA & AI")}</span><span>{t("PROBLEM SOLVING")}</span>
           </div>
         </section>
 
         <section className="oi-public-founder" id="founder" aria-labelledby="oi-founder-title">
           <div className="oi-public-founder-visual">
             <div className="oi-public-founder-frame">
-              <img src="/images/founder-portrait.jpg" alt="Omar Gadirli, founder of Olympiad Intelligence" loading="lazy" />
-              <span className="oi-public-founder-frame-label">FOUNDER / BUILDER</span>
+              <img src="/images/founder-portrait.jpg" alt={t("Omar Gadirli, founder of Olympiad Intelligence")} loading="lazy" />
+              <span className="oi-public-founder-frame-label">{t("FOUNDER / BUILDER")}</span>
             </div>
             <span className="oi-public-founder-orbit oi-public-founder-orbit-one" />
             <span className="oi-public-founder-orbit oi-public-founder-orbit-two" />
           </div>
           <div className="oi-public-founder-copy">
-            <span className="oi-public-section-kicker">THE PERSON BEHIND THE PROJECT / 02</span>
-            <h2 id="oi-founder-title">The story behind <em>the idea.</em></h2>
-            <p className="oi-public-founder-intro">Omar Gadirli <span>Founder & Developer</span></p>
+            <span className="oi-public-section-kicker">{t("THE PERSON BEHIND THE PROJECT / 02")}</span>
+            <h2 id="oi-founder-title">{t("The story behind")} <em>{t("the idea.")}</em></h2>
+            <p className="oi-public-founder-intro">Omar Gadirli <span>{t("Founder & Developer")}</span></p>
             <p>
-              Olympiad Intelligence began with a simple observation: finding the right mathematical
-              olympiad problems to practice is not always easy. Students need more than a large
-              collection of questions — they need ways to understand difficulty, recognize patterns
-              in their practice, and see where they can improve.
+              {t("Olympiad Intelligence began with a simple observation: finding the right mathematical olympiad problems to practice is not always easy. Students need more than a large collection of questions — they need ways to understand difficulty, recognize patterns in their practice, and see where they can improve.")}
             </p>
             <p>
-              As a student interested in mathematics, programming, and artificial intelligence,
-              I started building a different kind of practice environment. The project brings these
-              interests together through problem data, analytical tools, and a developing skill
-              model.
+              {t("As a student interested in mathematics, programming, and artificial intelligence, I started building a different kind of practice environment. The project brings these interests together through problem data, analytical tools, and a developing skill model.")}
             </p>
             <p>
-              It is an independent, evolving project. My aim is to keep learning, testing ideas,
-              and building tools that make mathematical problem-solving more thoughtful and
-              accessible.
+              {t("It is an independent, evolving project. My aim is to keep learning, testing ideas, and building tools that make mathematical problem-solving more thoughtful and accessible.")}
             </p>
-            <div className="oi-public-founder-signoff"><span>BUILT WITH CURIOSITY</span><span>BAKU, AZERBAIJAN</span></div>
+            <div className="oi-public-founder-signoff"><span>{t("BUILT WITH CURIOSITY")}</span><span>{t("BAKU, AZERBAIJAN")}</span></div>
           </div>
         </section>
 
         <section className="oi-public-legal" id="privacy-policy" aria-labelledby="oi-privacy-title">
           <div className="oi-public-legal-heading">
-            <span className="oi-public-section-kicker">DATA & PRIVACY</span>
-            <h2 id="oi-privacy-title">Privacy Policy</h2>
-            <span className="oi-public-legal-updated">Last updated: 29 November 2026</span>
+            <span className="oi-public-section-kicker">{t("DATA & PRIVACY")}</span>
+            <h2 id="oi-privacy-title">{t("Privacy Policy")}</h2>
+            <span className="oi-public-legal-updated">{t("Last updated: 29 November 2026")}</span>
           </div>
           <div className="oi-public-legal-copy">
             <p><strong>1. Who is responsible.</strong> Olympiad Intelligence is an educational project maintained by Omar Gadirli. For privacy questions or requests, contact the project owner at olympiad.intelligence@gmail.com or +994 55 613 53 51.</p>
@@ -266,9 +258,9 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
 
         <section className="oi-public-legal" id="terms-of-service" aria-labelledby="oi-terms-title">
           <div className="oi-public-legal-heading">
-            <span className="oi-public-section-kicker">SERVICE RULES</span>
-            <h2 id="oi-terms-title">Terms of Service</h2>
-            <span className="oi-public-legal-updated">Last updated: 29 November 2026</span>
+            <span className="oi-public-section-kicker">{t("SERVICE RULES")}</span>
+            <h2 id="oi-terms-title">{t("Terms of Service")}</h2>
+            <span className="oi-public-legal-updated">{t("Last updated: 29 November 2026")}</span>
           </div>
           <div className="oi-public-legal-copy">
             <p><strong>1. Agreement and eligibility.</strong> These Terms govern your use of Olympiad Intelligence. By creating an account or using the service, you agree to follow them. Do not create an account if you are under 13. If you are under 18, you should review these Terms with a parent or legal guardian and obtain their permission where required by applicable law. If you do not agree, do not use the account features.</p>
@@ -287,17 +279,17 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
         </section>
 
         <section className="oi-public-contact" id="contact-owner" aria-labelledby="oi-contact-title">
-          <span className="oi-public-section-kicker">GET IN TOUCH</span>
-          <h2 id="oi-contact-title">Contact owner</h2>
-          <p>For questions, feedback, or support, you can reach the project owner through the contact details below.</p>
+          <span className="oi-public-section-kicker">{t("GET IN TOUCH")}</span>
+          <h2 id="oi-contact-title">{t("Contact owner")}</h2>
+          <p>{t("For questions, feedback, or support, you can reach the project owner through the contact details below.")}</p>
           <div className="oi-public-contact-details">
             <a href="mailto:olympiad.intelligence@gmail.com">
               <span aria-hidden="true">✉</span>
-              <span><small>EMAIL</small><strong>olympiad.intelligence@gmail.com</strong></span>
+              <span><small>{t("EMAIL")}</small><strong>olympiad.intelligence@gmail.com</strong></span>
             </a>
             <a href="tel:+994556135351">
               <span aria-hidden="true">☎</span>
-              <span><small>PHONE</small><strong>+994 55 613 53 51</strong></span>
+              <span><small>{t("PHONE")}</small><strong>+994 55 613 53 51</strong></span>
             </a>
           </div>
         </section>
@@ -305,11 +297,11 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
 
       <footer className="oi-public-footer">
         <a className="oi-public-footer-brand" href="#home">∑ &nbsp; OLYMPIAD INTELLIGENCE</a>
-        <span>Mathematical thinking · Practice · Progress</span>
+        <span>{t("Mathematical thinking · Practice · Progress")}</span>
         <div className="oi-public-footer-links">
-          <a href="#privacy-policy">Privacy</a>
-          <a href="#terms-of-service">Terms</a>
-          <a href="#home">Back to top ↑</a>
+          <a href="#privacy-policy">{t("Privacy")}</a>
+          <a href="#terms-of-service">{t("Terms")}</a>
+          <a href="#home">{t("Back to top ↑")}</a>
         </div>
       </footer>
     </div>
