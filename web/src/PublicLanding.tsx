@@ -89,6 +89,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
           <a href="#how-it-works">How it works</a>
           <a href="#faq">FAQ</a>
           <a href="#about">About</a>
+          <a href="#founder">Founder</a>
           <a href="#contact-owner">Contact owner</a>
         </nav>
 
@@ -195,13 +196,51 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
         </section>
 
         <section className="oi-public-about" id="about" aria-labelledby="oi-about-title">
-          <span className="oi-public-section-kicker">ABOUT THE PROJECT</span>
-          <h2 id="oi-about-title">A workspace for thoughtful mathematics practice.</h2>
+          <span className="oi-public-section-kicker">ABOUT THE PROJECT / 01</span>
+          <h2 id="oi-about-title">A more intelligent way to approach mathematical olympiads.</h2>
           <p>
-            Olympiad Intelligence is an educational project focused on mathematical problem practice,
-            skill reflection, and problem difficulty analysis. Its indicators are designed to support
-            learning — not to replace teachers, official contest results, or a student's own judgement.
+            Olympiad Intelligence is an independent educational technology project exploring how
+            mathematics, programming, and data can make olympiad preparation more structured.
+            It helps students discover problems, reflect on their skills, and make their practice
+            more purposeful. Its indicators are learning tools, not official contest ratings.
           </p>
+          <div className="oi-public-about-tags">
+            <span>MATHEMATICS</span><span>DATA & AI</span><span>PROBLEM SOLVING</span>
+          </div>
+        </section>
+
+        <section className="oi-public-founder" id="founder" aria-labelledby="oi-founder-title">
+          <div className="oi-public-founder-visual">
+            <div className="oi-public-founder-frame">
+              <img src="/images/founder-portrait.jpg" alt="Omar Gadirli, founder of Olympiad Intelligence" loading="lazy" />
+              <span className="oi-public-founder-frame-label">FOUNDER / BUILDER</span>
+            </div>
+            <span className="oi-public-founder-orbit oi-public-founder-orbit-one" />
+            <span className="oi-public-founder-orbit oi-public-founder-orbit-two" />
+          </div>
+          <div className="oi-public-founder-copy">
+            <span className="oi-public-section-kicker">THE PERSON BEHIND THE PROJECT / 02</span>
+            <h2 id="oi-founder-title">The story behind <em>the idea.</em></h2>
+            <p className="oi-public-founder-intro">Omar Gadirli <span>Founder & Developer</span></p>
+            <p>
+              Olympiad Intelligence began with a simple observation: finding the right mathematical
+              olympiad problems to practice is not always easy. Students need more than a large
+              collection of questions — they need ways to understand difficulty, recognize patterns
+              in their practice, and see where they can improve.
+            </p>
+            <p>
+              As a student interested in mathematics, programming, and artificial intelligence,
+              I started building a different kind of practice environment. The project brings these
+              interests together through problem data, analytical tools, and a developing skill
+              model.
+            </p>
+            <p>
+              It is an independent, evolving project. My aim is to keep learning, testing ideas,
+              and building tools that make mathematical problem-solving more thoughtful and
+              accessible.
+            </p>
+            <div className="oi-public-founder-signoff"><span>BUILT WITH CURIOSITY</span><span>BAKU, AZERBAIJAN</span></div>
+          </div>
         </section>
 
         <section className="oi-public-legal" id="privacy-policy" aria-labelledby="oi-privacy-title">
