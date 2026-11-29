@@ -176,7 +176,8 @@ def init_db():
                 password_hash BLOB NOT NULL,
                 created_at TEXT NOT NULL,
                 email_verified INTEGER NOT NULL DEFAULT 1,
-                session_version INTEGER NOT NULL DEFAULT 0
+                session_version INTEGER NOT NULL DEFAULT 0,
+                google_sub TEXT
             );
 
             CREATE TABLE IF NOT EXISTS account_tokens (
@@ -255,6 +256,12 @@ def init_db():
             db.execute(
                 "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"
             )
+        if "google_sub" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN google_sub TEXT")
+        db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub_unique "
+            "ON users(google_sub) WHERE google_sub IS NOT NULL"
+        )
 
 
 def ensure_session_secret():
