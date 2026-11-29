@@ -3,8 +3,6 @@ import "./PublicLanding.css";
 type PublicLandingProps = {
   onLogin: () => void;
   onSignup: () => void;
-  theme: "dark" | "light";
-  onToggleTheme: () => void;
 };
 
 const features = [
@@ -73,9 +71,9 @@ const faqs = [
   },
 ];
 
-export default function PublicLanding({ onLogin, onSignup, theme, onToggleTheme }: PublicLandingProps) {
+export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps) {
   return (
-    <div className={`oi-public-site ${theme === "light" ? "theme-light" : ""}`}>
+    <div className="oi-public-site">
       <header className="oi-public-header">
         <a className="oi-public-brand" href="#home" aria-label="Olympiad Intelligence home">
           <span className="oi-public-brand-mark">∑</span>
@@ -94,7 +92,7 @@ export default function PublicLanding({ onLogin, onSignup, theme, onToggleTheme 
           <a href="#contact-owner">Contact owner</a>
         </nav>
 
-        <div className="oi-public-auth-actions"><button className="oi-public-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"}</button><button className="oi-public-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"}</button>
+        <div className="oi-public-auth-actions">
           <button className="oi-public-login" type="button" onClick={onLogin}>Log in</button>
           <button className="oi-public-signup" type="button" onClick={onSignup}>Sign up <span>↗</span></button>
         </div>

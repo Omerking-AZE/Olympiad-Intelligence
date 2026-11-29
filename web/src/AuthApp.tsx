@@ -109,12 +109,8 @@ function AuthScreen({
   initialMode,
   resetToken,
   onExit,
-  theme,
-  onToggleTheme,
 }: {
   onAuthenticated: (user: User) => void;
-  theme: "dark" | "light";
-  onToggleTheme: () => void;
   initialMode: "login" | "signup" | "reset";
   resetToken?: string;
   onExit?: () => void;
@@ -214,10 +210,10 @@ function AuthScreen({
           ? "Resend verification"
           : "Sign in";
 
-  return <main className={`oi-auth-screen ${theme === "light" ? "theme-light" : ""}`}>
+  return <main className="oi-auth-screen">
     {onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← Back to website</button>}
     <div className="oi-auth-orbit oi-auth-orbit-a"/><div className="oi-auth-orbit oi-auth-orbit-b"/>
-    <button className="oi-auth-theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀ Light mode" : "☾ Dark mode"}</button>\n    <section className="oi-auth-card">
+    <section className="oi-auth-card">
       <div className="oi-auth-brand"><span>∑</span><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
       <div className="oi-auth-eyebrow">YOUR PERSONAL MATHEMATICS PROFILE</div>
       <h1>{heading}</h1>
@@ -369,7 +365,7 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   </section>;
 }
 
-export default function AuthApp({ initialMode = "signup", resetToken, onExit, theme = "dark", onToggleTheme = () => {} }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void; theme?: "dark" | "light"; onToggleTheme?: () => void }) {
+export default function AuthApp({ initialMode = "signup", resetToken, onExit }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void }) {
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>("overview");const [error,setError]=useState("");
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
@@ -385,8 +381,8 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit, th
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?"Welcome, "+first+".":"Your mathematics, in focus.";},[profile?.student_name]);
   
-  if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit} theme={theme} onToggleTheme={onToggleTheme}/>;
-  return <main className={`oi-platform ${theme === "light" ? "theme-light" : ""}`}>
+  if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
+  return <main className="oi-platform">
     <header className="oi-platform-header">
       <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("overview");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
       <nav className="oi-platform-nav" aria-label="Workspace">
@@ -394,7 +390,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit, th
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">Problem bank</button>
         <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">My card</button>
       </nav>
-      <div className="oi-platform-user"><button type="button" className="oi-workspace-theme-toggle" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"} <span>{theme === "dark" ? "LIGHT" : "DARK"}</span></button><div><strong>{user.display_name}</strong><small>PERSONAL PROFILE</small></div><button type="button" onClick={logout}>Log out ↗</button></div>
+      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>PERSONAL PROFILE</small></div><button type="button" onClick={logout}>Log out ↗</button></div>
     </header>
     <div className="oi-platform-content">
       {tab==="overview"&&profile&&<section className="oi-overview-page">
