@@ -201,7 +201,7 @@
 .oi-auth-assistance button,.oi-auth-return-link{padding:0;border:0;background:transparent;color:#c7b6ff;font-size:10px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .oi-auth-return-link{margin:0 0 20px}
 @media(max-width:980px){
-  .oi-public-how,.oi-public-faq,.oi-public-about,.oi-public-legal,.oi-public-contact{width:min(100% - 64px,1240px)}
+  .oi-public-how,.oi-public-faq,.oi-public-about,.oi-public-legal,.oi-public-contact{width:min(calc(100% - 64px),1240px)}
 }
 @media(max-width:700px){
   .oi-public-header{grid-template-columns:1fr auto}
