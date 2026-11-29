@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import "./AuthApp.css";
+import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
 import type { StudentIntelligence } from "./types/student";
 
@@ -230,6 +231,7 @@ function AuthScreen({
   resetToken?: string;
   onExit?: () => void;
 }) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -367,35 +369,36 @@ function AuthScreen({
           : "Sign in";
 
   return <main className="oi-auth-screen">
-    {onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← Back to website</button>}
+    <div className="oi-auth-language"><LanguageSwitcher /></div>
+    {onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← {t("Back to website")}</button>}
     <div className="oi-auth-orbit oi-auth-orbit-a"/><div className="oi-auth-orbit oi-auth-orbit-b"/>
     <section className="oi-auth-card">
       <div className="oi-auth-brand"><span>∑</span><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
-      <div className="oi-auth-eyebrow">YOUR PERSONAL MATHEMATICS PROFILE</div>
-      <h1>{heading}</h1>
-      <p className="oi-auth-intro">{description}</p>
+      <div className="oi-auth-eyebrow">{t("YOUR PERSONAL MATHEMATICS PROFILE")}</div>
+      <h1>{t(heading)}</h1>
+      <p className="oi-auth-intro">{t(description)}</p>
 
       {(mode === "login" || mode === "signup") ? (
         <div className="oi-auth-tabs">
-          <button className={mode === "signup" ? "active" : ""} type="button" onClick={() => changeMode("signup")}>Create account</button>
-          <button className={mode === "login" ? "active" : ""} type="button" onClick={() => changeMode("login")}>Sign in</button>
+          <button className={mode === "signup" ? "active" : ""} type="button" onClick={() => changeMode("signup")}>{t("Create account")}</button>
+          <button className={mode === "login" ? "active" : ""} type="button" onClick={() => changeMode("login")}>{t("Sign in")}</button>
         </div>
       ) : (
-        <button className="oi-auth-return-link" type="button" onClick={() => changeMode("login")}>← Back to sign in</button>
+        <button className="oi-auth-return-link" type="button" onClick={() => changeMode("login")}>← {t("Back to sign in")}</button>
       )}
 
       <form onSubmit={submit} className="oi-auth-form">
-        {mode === "signup" && <label>Your name<input autoComplete="name" value={name} onChange={(e)=>setName(e.target.value)} placeholder="How should we call you?" minLength={2} maxLength={60} required/></label>}
-        {mode !== "reset" && <label>Email address<input type="email" autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} placeholder="you@example.com" maxLength={254} required/></label>}
+        {mode === "signup" && <label>{t("Your name")}<input autoComplete="name" value={name} onChange={(e)=>setName(e.target.value)} placeholder={t("How should we call you?")} minLength={2} maxLength={60} required/></label>}
+        {mode !== "reset" && <label>{t("Email address")}<input type="email" autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} placeholder="you@example.com" maxLength={254} required/></label>}
         {(mode === "login" || mode === "signup" || mode === "reset") && (
-          <label>{mode === "reset" ? "New password" : "Password"}
+          <label>{mode === "reset" ? t("New password") : t("Password")}
             <div className="oi-password-field">
               <input
                 type={showPassword ? "text" : "password"}
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e)=>setPassword(e.target.value)}
-                placeholder={mode === "login" ? "Your password" : "At least 10 characters"}
+                placeholder={mode === "login" ? t("Your password") : t("At least 10 characters")}
                 minLength={mode === "login" ? 1 : 10}
                 maxLength={200}
                 required
@@ -404,9 +407,9 @@ function AuthScreen({
                 className="oi-password-toggle"
                 type="button"
                 onClick={() => setShowPassword((visible) => !visible)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? t("Hide password") : t("Show password")}
                 aria-pressed={showPassword}
-                title={showPassword ? "Hide password" : "Show password"}
+                title={showPassword ? t("Hide password") : t("Show password")}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   {showPassword ? (
@@ -427,10 +430,10 @@ function AuthScreen({
             </div>
           </label>
         )}
-        {message && <div className="oi-auth-success" role="status">{message}</div>}
-        {error && <div className="oi-inline-error" role="alert">{error}</div>}
+        {message && <div className="oi-auth-success" role="status">{t(message)}</div>}
+        {error && <div className="oi-inline-error" role="alert">{t(error)}</div>}
         <button className="oi-primary-cta" type="submit" disabled={busy}>
-          {busy ? "Please wait…" : submitLabel} <span>↗</span>
+          {busy ? t("Please wait…") : t(submitLabel)} <span>↗</span>
         </button>
       </form>
 
@@ -454,62 +457,65 @@ function AuthScreen({
 
       {mode === "login" && (
         <div className="oi-auth-assistance">
-          <button type="button" onClick={() => changeMode("forgot")}>Forgot password?</button>
-          <button type="button" onClick={() => changeMode("resend")}>Resend verification email</button>
+          <button type="button" onClick={() => changeMode("forgot")}>{t("Forgot password?")}</button>
+          <button type="button" onClick={() => changeMode("resend")}>{t("Resend verification email")}</button>
         </div>
       )}
-      <div className="oi-auth-foot"><span>✦</span> Your data is kept separate from other student profiles.</div>
+      <div className="oi-auth-foot"><span>✦</span> {t("Your data is kept separate from other student profiles.")}</div>
     </section>
-    <div className="oi-auth-footer">A PERSONAL PRACTICE SPACE · BUILT AROUND MATHEMATICAL THINKING</div>
+    <div className="oi-auth-footer">{t("A PERSONAL PRACTICE SPACE · BUILT AROUND MATHEMATICAL THINKING")}</div>
   </main>;
 }
 function PlayerCard({ profile, onDownload }: { profile: StudentIntelligence; onDownload: () => void }) {
+  const { t } = useLanguage();
   const rating = Math.round(profile.overall_rating || 55); const tier = tierFor(rating);
   const [expanded, setExpanded] = useState(false);
   return <section className="oi-card-page">
-    <div className="oi-section-heading"><div><span className="oi-eyebrow">YOUR PLAYER IDENTITY</span><h2>MathNet player card</h2><p>Built from your own recorded practice. It changes as your skill ratings develop.</p></div>
-      <button className="oi-primary-cta compact" type="button" onClick={onDownload}>↓ Download card</button></div>
+    <div className="oi-section-heading"><div><span className="oi-eyebrow">{t("YOUR PLAYER IDENTITY")}</span><h2>{t("MathNet player card")}</h2><p>{t("Built from your own recorded practice. It changes as your skill ratings develop.")}</p></div>
+      <button className="oi-primary-cta compact" type="button" onClick={onDownload}>↓ {t("Download card")}</button></div>
     <div className={"oi-fifa-card tier-" + tier.toLowerCase()}>
       <div className="oi-fifa-topline"><span>✦ OLYMPIAD INTELLIGENCE</span><span>{tier}</span></div>
       <div className="oi-fifa-main"><div className="oi-fifa-rating"><strong>{rating}</strong><span>OVR</span></div><div className="oi-fifa-emblem">∑</div></div>
-      <h3>{profile.student_name}</h3><div className="oi-fifa-subtitle">MATHEMATICS · PERSONAL PROFILE</div><div className="oi-fifa-divider"/>
-      <div className="oi-fifa-stats">{SKILLS.map(([key,code,label])=><div key={key}><span>{code}</span><strong>{Math.round(profile.skill_ratings?.[key] ?? 55)}</strong><small>{label}</small></div>)}</div>
-      <div className="oi-fifa-bottom"><span>{profile.problems_solved} SOLVED</span><span>{profile.problems_attempted} ATTEMPTS</span></div>
+      <h3>{profile.student_name}</h3><div className="oi-fifa-subtitle">{t("MATHEMATICS · PERSONAL PROFILE")}</div><div className="oi-fifa-divider"/>
+      <div className="oi-fifa-stats">{SKILLS.map(([key,code,label])=><div key={key}><span>{code}</span><strong>{Math.round(profile.skill_ratings?.[key] ?? 55)}</strong><small>{t(label)}</small></div>)}</div>
+      <div className="oi-fifa-bottom"><span>{profile.problems_solved} {t("SOLVED")}</span><span>{profile.problems_attempted} {t("ATTEMPTS")}</span></div>
     </div>
-    <div className="oi-card-note"><strong>About this rating</strong><p>Your overall rating is a personal practice index based on your eight skill areas. It is not an official contest score or a comparison with other students.</p></div>
-    <button className="oi-secondary-cta oi-card-expand" onClick={()=>setExpanded(v=>!v)} type="button">{expanded ? "Hide card details −" : "How the card is calculated +"}</button>
-    {expanded && <div className="oi-card-note"><p>New accounts begin with a neutral baseline. Recording a problem as solved or attempted updates the corresponding domain rating. Repeated submissions of the same problem are prevented so one task cannot inflate your score indefinitely.</p></div>}
+    <div className="oi-card-note"><strong>{t("About this rating")}</strong><p>{t("Your overall rating is a {t("personal practice index")} based on your eight skill areas. It is not an official contest score or a comparison with other students.")}</p></div>
+    <button className="oi-secondary-cta oi-card-expand" onClick={()=>setExpanded(v=>!v)} type="button">{expanded ? t("Hide card details −") : t("How the card is calculated +")}</button>
+    {expanded && <div className="oi-card-note"><p>{t("New accounts begin with a neutral baseline. Recording a problem as solved or attempted updates the corresponding domain rating. Repeated submissions of the same problem are prevented so one task cannot inflate your score indefinitely.")}</p></div>}
   </section>;
 }
 
 function ProblemDialog({ problem, onClose, onRecorded }: {
   problem: Problem; onClose: () => void; onRecorded: (profile: StudentIntelligence) => void;
 }) {
+  const { t } = useLanguage();
   const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [showAnswer,setShowAnswer]=useState(false);
   async function record(result:"solved"|"attempted") {
     setBusy(true);setError("");
     try {
       const payload=await api<{profile:StudentIntelligence}>("/api/attempts",{method:"POST",body:JSON.stringify({problem_id:problem.problem_id,result})});
       onRecorded(payload.profile);
-    } catch(reason) {setError(reason instanceof Error?reason.message:"Could not save this attempt.");}
+    } catch(reason) {setError(reason instanceof Error?reason.message:"{t("Could not save this attempt.")}");}
     finally {setBusy(false);}
   }
   return <div className="oi-dialog-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
     <section className="oi-problem-dialog-new" role="dialog" aria-modal="true" aria-labelledby="oi-dialog-title">
-      <header><div><span className="oi-eyebrow">PROBLEM · {problem.problem_id}</span><h2 id="oi-dialog-title">{problem.title}</h2><p>{[problem.competition,problem.country,problem.domain].filter(Boolean).join(" · ")}</p></div><button type="button" onClick={onClose} aria-label="Close">×</button></header>
-      <div className="oi-dialog-tags"><span>{problem.domain}</span><span>{problem.problem_type}</span><span>Difficulty estimate {Math.round(problem.difficulty_score)}</span></div>
-      {problem.translation_status==="pending" && <div className="oi-translation-notice"><strong>English translation pending</strong><span>This item is displayed in its source language ({problem.display_language}). Run the translation step in the setup guide to create an English display text.</span></div>}
-      {problem.is_machine_translated && <div className="oi-translation-notice"><strong>Machine translation · review recommended</strong><span>Mathematical wording should be checked against the original source.</span></div>}
-      <div className="oi-problem-statement"><ProblemText text={problem.problem_text || "The source does not provide a text statement for this record."}/></div>
-      {problem.images.length>0 && <div className="oi-problem-images">{problem.images.map(src=><img src={src} alt="Problem figure" key={src} loading="lazy"/>)}</div>}
-      {problem.final_answer && <div className="oi-answer-area"><button className="oi-secondary-cta" type="button" onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?"Hide extracted answer":"Reveal extracted answer"}</button>{showAnswer&&<p>{problem.final_answer}</p>}</div>}
-      <footer><div className="oi-source-meta"><span>SOURCE</span><strong>{problem.source||"MathNet"}</strong><small>{problem.booklet_source||problem.source_booklet||"Dataset source"}</small></div>
-        <div className="oi-record-actions">{error&&<span className="oi-inline-error">{error}</span>}{problem.last_result?<span className="oi-recorded-label">Recorded: {problem.last_result}</span>:<><button type="button" className="oi-secondary-cta" disabled={busy} onClick={()=>record("attempted")}>Attempted</button><button type="button" className="oi-primary-cta compact" disabled={busy} onClick={()=>record("solved")}>{busy?"Saving…":"Solved ✓"}</button></>}</div></footer>
+      <header><div><span className="oi-eyebrow">{t("PROBLEM")} · {problem.problem_id}</span><h2 id="oi-dialog-title">{problem.title}</h2><p>{[problem.competition,problem.country,problem.domain].filter(Boolean).join(" · ")}</p></div><button type="button" onClick={onClose} aria-label={t("Close")}>×</button></header>
+      <div className="oi-dialog-tags"><span>{problem.domain}</span><span>{problem.problem_type}</span><span>{t("Difficulty estimate")} {Math.round(problem.difficulty_score)}</span></div>
+      {problem.translation_status==="pending" && <div className="oi-translation-notice"><strong>{t("English translation pending")}</strong><span>{t("This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.".replace("{language}", problem.display_language))}</span></div>}
+      {problem.is_machine_translated && <div className="oi-translation-notice"><strong>{t("Machine translation · review recommended")}</strong><span>{t("Mathematical wording should be checked against the original source.")}</span></div>}
+      <div className="oi-problem-statement"><ProblemText text={problem.problem_text || "{t("The source does not provide a text statement for this record.")}"}/></div>
+      {problem.images.length>0 && <div className="oi-problem-images">{problem.images.map(src=><img src={src} alt={t("Problem figure")} key={src} loading="lazy"/>)}</div>}
+      {problem.final_answer && <div className="oi-answer-area"><button className="oi-secondary-cta" type="button" onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?t("Hide extracted answer"):t("Reveal extracted answer")}</button>{showAnswer&&<p>{problem.final_answer}</p>}</div>}
+      <footer><div className="oi-source-meta"><span>{t("SOURCE")}</span><strong>{problem.source||"MathNet"}</strong><small>{problem.booklet_source||problem.source_booklet||t("Dataset source")}</small></div>
+        <div className="oi-record-actions">{error&&<span className="oi-inline-error">{error}</span>}{problem.last_result?<span className="oi-recorded-label">Recorded: {problem.last_result}</span>:<><button type="button" className="oi-secondary-cta" disabled={busy} onClick={()=>record("attempted")}>{t("Attempted")}</button><button type="button" className="oi-primary-cta compact" disabled={busy} onClick={()=>record("solved")}>{busy?t("Saving…"):t("Solved ✓")}</button></>}</div></footer>
     </section>
   </div>;
 }
 
 function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentIntelligence)=>void }) {
+  const { t } = useLanguage();
   const [items,setItems]=useState<Problem[]>([]);const [query,setQuery]=useState("");const [domain,setDomain]=useState("");
   const [offset,setOffset]=useState(0);const [total,setTotal]=useState(0);const [selected,setSelected]=useState<Problem|null>(null);
   const [loading,setLoading]=useState(false);const [error,setError]=useState("");
@@ -550,22 +556,23 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   function record(profile:StudentIntelligence){onProfileUpdated(profile);setItems(current=>current.filter(p=>p.problem_id!==selected?.problem_id));setTotal(v=>Math.max(0,v-1));setSelected(null);}
   const domains=["","Algebra","Geometry","Number Theory","Discrete","Combinatorics","Calculus"];
   return <section className="oi-practice-page">
-    <div className="oi-section-heading"><div><span className="oi-eyebrow">PERSONALIZED PROBLEM BANK</span><h2>Find your next challenge.</h2><p>Each account gets its own practice order and its own rating history.</p></div><div className="oi-problem-count"><strong>{total.toLocaleString()}</strong><span>unseen matches</span></div></div>
-    <div className="oi-bank-controls"><label className="oi-bank-search"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search a competition, topic, or statement…" aria-label="Search problems"/></label>
-      <select value={domain} onChange={e=>setDomain(e.target.value)} aria-label="Filter by domain">{domains.map(value=><option value={value} key={value}>{value||"All domains"}</option>)}</select></div>
-    {error&&<div className="oi-inline-error">{error}</div>}
-    {!loading&&items.length===0&&<div className="oi-empty-bank"><span>∑</span><strong>{total===0?"No unseen problems match yet.":"No problems found."}</strong><p>Try another search or remove the domain filter. Your recorded problems remain in your profile history.</p></div>}
+    <div className="oi-section-heading"><div><span className="oi-eyebrow">{t("PERSONALIZED PROBLEM BANK")}</span><h2>{t("Find your next challenge.")}</h2><p>{t("Each account gets its own practice order and its own rating history.")}</p></div><div className="oi-problem-count"><strong>{total.toLocaleString()}</strong><span>{t("unseen matches")}</span></div></div>
+    <div className="oi-bank-controls"><label className="oi-bank-search"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Search a competition, topic, or statement…")} aria-label={t("Search problems")}/></label>
+      <select value={domain} onChange={e=>setDomain(e.target.value)} aria-label={t("Filter by domain")}>{domains.map(value=><option value={value} key={value}>{value?t(value):t("All domains")}</option>)}</select></div>
+    {error&&<div className="oi-inline-error">{t(error)}</div>}
+    {!loading&&items.length===0&&<div className="oi-empty-bank"><span>∑</span><strong>{total===0?t("No unseen problems match yet."):t("No problems found.")}</strong><p>{t("Try another search or remove the domain filter. Your recorded problems remain in your profile history.")}</p></div>}
     <div className="oi-bank-grid">{items.map((problem,index)=><article key={problem.problem_id} className="oi-bank-card">
       <div className="oi-bank-card-top"><span>{problem.domain}</span><b>{Math.round(problem.difficulty_score)}</b></div><div className="oi-bank-index">PROBLEM {String(index+1).padStart(3,"0")}</div>
-      <h3>{problem.title}</h3><p>{[problem.competition,problem.country].filter(Boolean).join(" · ")||"MathNet problem"}</p>
-      <div className="oi-bank-card-bottom"><span className={problem.translation_status==="pending"?"is-pending":""}>{problem.translation_status==="pending"?"Translate · "+(problem.language||"unknown"):problem.is_machine_translated?"Translated · review":"English"}</span><button type="button" onClick={()=>setSelected(problem)}>Open problem <span>↗</span></button></div>
+      <h3>{problem.title}</h3><p>{[problem.competition,problem.country].filter(Boolean).join(" · ")||t("MathNet problem")}</p>
+      <div className="oi-bank-card-bottom"><span className={problem.translation_status==="pending"?"is-pending":""}>{problem.translation_status==="pending"?t("Translate · ")+(problem.language||t("unknown")):problem.is_machine_translated?t("Translated · review"):t("English")}</span><button type="button" onClick={()=>setSelected(problem)}>{t("Open problem")} <span>↗</span></button></div>
     </article>)}</div>
-    {items.length>0&&items.length<total&&<div className="oi-load-more"><button type="button" onClick={()=>void page(true)} disabled={loading}>{loading?"Loading…":"Load more problems"}</button></div>}
+    {items.length>0&&items.length<total&&<div className="oi-load-more"><button type="button" onClick={()=>void page(true)} disabled={loading}>{loading?t("Loading…"):t("Load more problems")}</button></div>}
     {selected&&<ProblemDialog problem={selected} onClose={()=>setSelected(null)} onRecorded={record}/>}
   </section>;
 }
 
 export default function AuthApp({ initialMode = "signup", resetToken, onExit }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void }) {
+  const { t } = useLanguage();
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>("overview");const [error,setError]=useState("");
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
@@ -579,40 +586,40 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
   },[]);
   async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");onExit?.();}
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
-  const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?"Welcome, "+first+".":"Your mathematics, in focus.";},[profile?.student_name]);
+  const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name]);
   
   if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
   return <main className="oi-platform">
     <header className="oi-platform-header">
       <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("overview");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
-      <nav className="oi-platform-nav" aria-label="Workspace">
-        <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">Overview</button>
-        <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">Problem bank</button>
-        <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">My card</button>
+      <nav className="oi-platform-nav" aria-label={t("Workspace")}>
+        <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
+        <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
+        <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">{t("My card")}</button>
       </nav>
-      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>PERSONAL PROFILE</small></div><button type="button" onClick={logout}>Log out ↗</button></div>
+      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div><LanguageSwitcher /><button type="button" onClick={logout}>{t("Log out ↗")}</button></div>
     </header>
     <div className="oi-platform-content">
       {tab==="overview"&&profile&&<section className="oi-overview-page">
-        <div className="oi-welcome-heading"><div><span className="oi-eyebrow">YOUR MATHEMATICS WORKSPACE</span><h1>{greeting}</h1><p>Explore your skills, build a problem-solving record, and let your profile reflect the work you put in.</p></div><div className="oi-welcome-symbol">∑</div></div>
+        <div className="oi-welcome-heading"><div><span className="oi-eyebrow">{t("YOUR MATHEMATICS WORKSPACE")}</span><h1>{greeting}</h1><p>{t("Explore your skills, build a problem-solving record, and let your profile reflect the work you put in.")}</p></div><div className="oi-welcome-symbol">∑</div></div>
         <div className="oi-stats-grid">
-          <article className="oi-stat-card oi-stat-primary"><span>OVERALL RATING</span><strong>{profile.overall_rating}<small> OVR</small></strong><p>{tierFor(profile.overall_rating)} · personal practice index</p></article>
-          <article className="oi-stat-card"><span>PROBLEMS SOLVED</span><strong>{profile.problems_solved}</strong><p>Marked as solved in your profile</p></article>
-          <article className="oi-stat-card"><span>ATTEMPTS RECORDED</span><strong>{profile.problems_attempted}</strong><p>Unique problems attempted</p></article>
-          <article className="oi-stat-card"><span>SKILLS MEASURED</span><strong>{8-profile.unknown_skills.length}<small> / 8</small></strong><p>Domains with recorded practice</p></article>
+          <article className="oi-stat-card oi-stat-primary"><span>{t("OVERALL RATING")}</span><strong>{profile.overall_rating}<small> OVR</small></strong><p>{tierFor(profile.overall_rating)} · {t("personal practice index")}</p></article>
+          <article className="oi-stat-card"><span>PROBLEMS {t("SOLVED")}</span><strong>{profile.problems_solved}</strong><p>{t("Marked as solved in your profile")}</p></article>
+          <article className="oi-stat-card"><span>{t("ATTEMPTS RECORDED")}</span><strong>{profile.problems_attempted}</strong><p>{t("Unique problems attempted")}</p></article>
+          <article className="oi-stat-card"><span>{t("SKILLS MEASURED")}</span><strong>{8-profile.unknown_skills.length}<small> / 8</small></strong><p>{t("Domains with recorded practice")}</p></article>
         </div>
         <div className="oi-overview-grid">
-          <article className="oi-panel"><div className="oi-panel-heading"><div><span className="oi-eyebrow">SKILL MATRIX</span><h2>Your mathematical profile</h2></div><button onClick={()=>setTab("card")} type="button">View player card ↗</button></div>
-            <div className="oi-skill-bars">{SKILLS.map(([key,code,label])=>{const rating=Math.round(profile.skill_ratings?.[key]??55);const measured=!profile.unknown_skills.includes(key);return <div className="oi-skill-bar-row" key={key}><span>{code}</span><div><strong>{label}</strong><div className="oi-skill-track"><i style={{width:rating+"%"}}/></div></div><b>{measured?rating:"—"}</b></div>;})}</div>
+          <article className="oi-panel"><div className="oi-panel-heading"><div><span className="oi-eyebrow">{t("SKILL MATRIX")}</span><h2>{t("Your mathematical profile")}</h2></div><button onClick={()=>setTab("card")} type="button">{t("View player card ↗")}</button></div>
+            <div className="oi-skill-bars">{SKILLS.map(([key,code,label])=>{const rating=Math.round(profile.skill_ratings?.[key]??55);const measured=!profile.unknown_skills.includes(key);return <div className="oi-skill-bar-row" key={key}><span>{code}</span><div><strong>{t(label)}</strong><div className="oi-skill-track"><i style={{width:rating+"%"}}/></div></div><b>{measured?rating:"—"}</b></div>;})}</div>
           </article>
-          <article className="oi-panel oi-next-panel"><span className="oi-eyebrow">YOUR NEXT STEP</span><div className="oi-next-icon">✦</div><h2>One good problem at a time.</h2><p>Practice across algebra, geometry, number theory, proof, and more. Every recorded attempt shapes your personal rating.</p><button type="button" className="oi-primary-cta" onClick={()=>setTab("practice")}>Explore the problem bank ↗</button></article>
+          <article className="oi-panel oi-next-panel"><span className="oi-eyebrow">{t("YOUR NEXT STEP")}</span><div className="oi-next-icon">✦</div><h2>{t("One good problem at a time.")}</h2><p>{t("Practice across algebra, geometry, number theory, proof, and more. Every recorded attempt shapes your personal rating.")}</p><button type="button" className="oi-primary-cta" onClick={()=>setTab("practice")}>{t("Explore the problem bank ↗")}</button></article>
         </div>
-        <div className="oi-profile-footnote"><span>✦</span><p>Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.</p></div>
+        <div className="oi-profile-footnote"><span>✦</span><p>{t("Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.")}</p></div>
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
-      {error&&<div className="oi-inline-error">{error}</div>}
+      {error&&<div className="oi-inline-error">{t(error)}</div>}
     </div>
-    <footer className="oi-platform-footer"><strong>OLYMPIAD INTELLIGENCE</strong><span>Personal practice · Mathematical thinking · Progress over time</span><span>{user.email}</span></footer>
+    <footer className="oi-platform-footer"><strong>OLYMPIAD INTELLIGENCE</strong><span>{t("Personal practice · Mathematical thinking · Progress over time")}</span><span>{user.email}</span></footer>
   </main>;
 }
