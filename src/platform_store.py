@@ -174,7 +174,18 @@ def init_db():
                 display_name TEXT NOT NULL,
                 password_salt BLOB NOT NULL,
                 password_hash BLOB NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                email_verified INTEGER NOT NULL DEFAULT 1,
+                session_version INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS account_tokens (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'reset_password')),
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                used_at INTEGER
             );
 
             CREATE TABLE IF NOT EXISTS skill_ratings (
@@ -219,6 +230,8 @@ def init_db():
                 created_at TEXT NOT NULL
             );
 
+            CREATE INDEX IF NOT EXISTS idx_account_tokens_user_purpose_created
+                ON account_tokens(user_id, purpose, created_at);
             CREATE INDEX IF NOT EXISTS idx_problems_domain ON problems(domain);
             CREATE INDEX IF NOT EXISTS idx_problems_language ON problems(language);
             CREATE INDEX IF NOT EXISTS idx_problems_competition ON problems(competition);
@@ -228,6 +241,20 @@ def init_db():
                 ON attempts(user_id, problem_id);
             """
         )
+
+        # Existing accounts predate email verification; keep them trusted so
+        # current users are not unexpectedly locked out by this migration.
+        user_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "email_verified" not in user_columns:
+            db.execute(
+                "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1"
+            )
+        if "session_version" not in user_columns:
+            db.execute(
+                "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"
+            )
 
 
 def ensure_session_secret():

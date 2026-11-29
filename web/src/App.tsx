@@ -1,14 +1,89 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import PublicLanding from "./PublicLanding";
 
-type AuthMode = "login" | "signup";
+type AuthMode = "login" | "signup" | "reset";
+type VerificationState = "loading" | "success" | "error" | null;
 
-// The private workspace (including its charts and mathematical rendering code)
-// is downloaded only after a visitor chooses to authenticate.
+// The private workspace is downloaded only when the visitor chooses to authenticate.
 const AuthApp = lazy(() => import("./AuthApp"));
 
+async function verifyEmail(token: string) {
+  const response = await fetch("/api/auth/verify-email", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || "This verification link is invalid or has expired.");
+  }
+  return payload as { message: string };
+}
+
 export default function App() {
-  const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const search = new URLSearchParams(window.location.search);
+  const verificationToken = search.get("verify");
+  const resetToken = search.get("reset") || undefined;
+  const [authMode, setAuthMode] = useState<AuthMode | null>(() => resetToken ? "reset" : null);
+  const [verificationState, setVerificationState] = useState<VerificationState>(
+    () => verificationToken ? "loading" : null,
+  );
+  const [verificationMessage, setVerificationMessage] = useState(
+    "Checking your verification link…",
+  );
+
+  useEffect(() => {
+    if (!verificationToken) return;
+    let active = true;
+    verifyEmail(verificationToken)
+      .then((result) => {
+        if (!active) return;
+        setVerificationMessage(result.message);
+        setVerificationState("success");
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        setVerificationMessage(
+          reason instanceof Error ? reason.message : "Email verification could not be completed.",
+        );
+        setVerificationState("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [verificationToken]);
+
+  function clearLinkAndContinue() {
+    window.history.replaceState({}, "", window.location.pathname);
+    setVerificationState(null);
+    setAuthMode("login");
+  }
+
+  if (verificationState) {
+    return (
+      <main className="oi-verification-page">
+        <section className="oi-verification-card">
+          <div className="oi-public-brand-mark">∑</div>
+          <span className="oi-public-section-kicker">OLYMPIAD INTELLIGENCE</span>
+          <h1>
+            {verificationState === "loading"
+              ? "Verifying your email"
+              : verificationState === "success"
+                ? "Email verified"
+                : "Verification link unavailable"}
+          </h1>
+          <p>{verificationMessage}</p>
+          {verificationState !== "loading" && (
+            <button className="oi-public-primary" type="button" onClick={clearLinkAndContinue}>
+              {verificationState === "success" ? "Continue to your account" : "Go to sign in"}
+              <span>↗</span>
+            </button>
+          )}
+        </section>
+      </main>
+    );
+  }
 
   if (authMode) {
     return (
@@ -20,7 +95,11 @@ export default function App() {
           </main>
         }
       >
-        <AuthApp initialMode={authMode} onExit={() => setAuthMode(null)} />
+        <AuthApp
+          initialMode={authMode}
+          resetToken={resetToken}
+          onExit={() => setAuthMode(null)}
+        />
       </Suspense>
     );
   }

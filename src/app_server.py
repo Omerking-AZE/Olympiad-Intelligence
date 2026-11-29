@@ -13,13 +13,17 @@ import math
 import os
 import re
 import secrets
+import smtplib
 import sqlite3
 import time
 from datetime import datetime, timezone
+from email.message import EmailMessage
+from email.utils import formataddr
+from html import escape as html_escape
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, ensure_session_secret, init_db
 
@@ -47,9 +51,13 @@ def b64url(data):
     return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
-def make_session(user_id):
+def make_session(user_id, session_version=0):
     payload = json.dumps(
-        {"uid": int(user_id), "exp": int(time.time()) + SESSION_SECONDS},
+        {
+            "uid": int(user_id),
+            "ver": int(session_version),
+            "exp": int(time.time()) + SESSION_SECONDS,
+        },
         separators=(",", ":"),
     ).encode("utf-8")
     body = b64url(payload)
@@ -58,6 +66,7 @@ def make_session(user_id):
 
 
 def read_session(token):
+    """Return verified session claims; old sessions default to version zero."""
     try:
         body, signature = token.split(".", 1)
         expected = b64url(hmac.new(SECRET, body.encode("ascii"), hashlib.sha256).digest())
@@ -66,9 +75,135 @@ def read_session(token):
         payload = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
         if int(payload.get("exp", 0)) < int(time.time()):
             return None
-        return int(payload["uid"])
+        return {
+            "uid": int(payload["uid"]),
+            "ver": int(payload.get("ver", 0)),
+        }
     except (ValueError, TypeError, KeyError, json.JSONDecodeError):
         return None
+
+
+def smtp_configuration():
+    host = os.getenv("OI_SMTP_HOST", "").strip()
+    sender = os.getenv("OI_SMTP_FROM", "").strip()
+    username = os.getenv("OI_SMTP_USERNAME", "").strip()
+    password = os.getenv("OI_SMTP_PASSWORD", "")
+    if not host or not sender or bool(username) != bool(password):
+        return None
+    try:
+        port = int(os.getenv("OI_SMTP_PORT", "587"))
+    except ValueError:
+        return None
+    return {
+        "host": host,
+        "port": port,
+        "sender": sender,
+        "sender_name": os.getenv("OI_SMTP_FROM_NAME", "Olympiad Intelligence").strip(),
+        "username": username,
+        "password": password,
+        "use_ssl": os.getenv("OI_SMTP_USE_SSL", "1" if port == 465 else "0") == "1",
+        "starttls": os.getenv("OI_SMTP_STARTTLS", "1") == "1",
+    }
+
+
+def account_token_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def issue_account_token(db, user_id, purpose, lifetime_seconds):
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    db.execute(
+        "UPDATE account_tokens SET used_at=? WHERE user_id=? AND purpose=? AND used_at IS NULL",
+        (now, user_id, purpose),
+    )
+    db.execute(
+        """
+        INSERT INTO account_tokens(token_hash, user_id, purpose, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (account_token_hash(token), user_id, purpose, now, now + lifetime_seconds),
+    )
+    return token
+
+
+def token_requests_allowed(db, user_id, purpose, limit=3):
+    cutoff = int(time.time()) - 3600
+    row = db.execute(
+        "SELECT COUNT(*) FROM account_tokens WHERE user_id=? AND purpose=? AND created_at>=?",
+        (user_id, purpose, cutoff),
+    ).fetchone()
+    return int(row[0]) < limit
+
+
+def send_account_email(recipient, display_name, purpose, token):
+    """Deliver a short-lived verification or password-reset link over configured SMTP."""
+    config = smtp_configuration()
+    if not config:
+        raise RuntimeError("SMTP email delivery is not configured.")
+
+    base_url = os.getenv(
+        "OI_PUBLIC_URL", "https://olympiad-intelligence.vercel.app"
+    ).strip().rstrip("/")
+    if purpose == "verify_email":
+        action = "verify"
+        subject = "Verify your Olympiad Intelligence email"
+        heading = "Verify your email address"
+        intro = "Confirm your email address to activate your Olympiad Intelligence account."
+        button = "Verify email"
+        lifetime = "This link expires in 30 minutes and can only be used once."
+    elif purpose == "reset_password":
+        action = "reset"
+        subject = "Reset your Olympiad Intelligence password"
+        heading = "Reset your password"
+        intro = "We received a request to reset the password for your Olympiad Intelligence account."
+        button = "Choose a new password"
+        lifetime = "This link expires in 60 minutes and can only be used once."
+    else:
+        raise ValueError("Unknown account email purpose.")
+
+    link = f"{base_url}/?{action}={quote(token, safe='')}"
+    safe_name = html_escape(display_name or "there")
+    safe_link = html_escape(link, quote=True)
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = formataddr((config["sender_name"], config["sender"]))
+    message["To"] = recipient
+    message.set_content(
+        f"Hello {display_name or 'there'},\n\n{intro}\n\n{link}\n\n{lifetime}\n"
+        "If you did not request this, you can ignore this message.\n\n"
+        "Olympiad Intelligence"
+    )
+    message.add_alternative(
+        f"""<!doctype html>
+<html><body style="margin:0;padding:32px;background:#090d18;color:#f1f4ff;font-family:Arial,sans-serif">
+  <div style="max-width:560px;margin:auto;padding:32px;border:1px solid #29334a;border-radius:18px;background:#111a2b">
+    <p style="color:#b39aff;font-size:12px;letter-spacing:2px">OLYMPIAD INTELLIGENCE</p>
+    <h1 style="font-size:24px">{heading}</h1>
+    <p>Hello {safe_name},</p>
+    <p style="color:#c3cce0;line-height:1.7">{intro}</p>
+    <p style="margin:28px 0"><a href="{safe_link}" style="padding:13px 20px;border-radius:9px;background:#b39aff;color:#111528;text-decoration:none;font-weight:bold">{button}</a></p>
+    <p style="color:#97a5bf;font-size:12px">{lifetime}</p>
+    <p style="color:#97a5bf;font-size:12px">If you did not request this, you can ignore this message.</p>
+  </div>
+</body></html>""",
+        subtype="html",
+    )
+
+    if config["use_ssl"]:
+        with smtplib.SMTP_SSL(config["host"], config["port"], timeout=20) as smtp:
+            if config["username"]:
+                smtp.login(config["username"], config["password"])
+            smtp.send_message(message)
+    else:
+        with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
+            smtp.ehlo()
+            if config["starttls"]:
+                smtp.starttls()
+                smtp.ehlo()
+            if config["username"]:
+                smtp.login(config["username"], config["password"])
+            smtp.send_message(message)
 
 
 def password_digest(password, salt):
@@ -114,7 +249,7 @@ def safe_problem(row, user_id, db, last_result=None):
     except (TypeError, json.JSONDecodeError):
         image_names = []
     statement = row["problem_text_en"] or row["problem_text_original"] or ""
-    statement = re.sub(r"!\\[[^\\]]*\\]\\(attached_image_\\d+\\.png\\)", "", statement).strip()
+    statement = re.sub(r"!\\[[^\\]]*\\]\\(attached_image_\\d+\.png\\)", "", statement).strip()
     is_english = bool(row["problem_text_en"])
     return {
         "id": row["problem_id"],
@@ -248,7 +383,19 @@ class PlatformHandler(BaseHTTPRequestHandler):
         try:
             cookie.load(self.headers.get("Cookie", ""))
             morsel = cookie.get(SESSION_COOKIE)
-            return read_session(morsel.value) if morsel else None
+            claims = read_session(morsel.value) if morsel else None
+            if not claims:
+                return None
+            with connect() as db:
+                user = db.execute(
+                    "SELECT email_verified, session_version FROM users WHERE id=?",
+                    (claims["uid"],),
+                ).fetchone()
+            if not user:
+                return None
+            if not int(user["email_verified"]) or int(user["session_version"]) != claims["ver"]:
+                return None
+            return claims["uid"]
         except Exception:
             return None
 
@@ -445,12 +592,21 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if len(password) < 10 or len(password) > 200:
                 self.send_json(400, {"ok": False, "error": "Use a password with at least 10 characters."})
                 return
+            if not smtp_configuration():
+                self.send_json(503, {"ok": False, "error": "Email verification is not configured yet. Please try again later."})
+                return
+
             salt = secrets.token_bytes(16)
             digest = password_digest(password, salt)
             with connect() as db:
                 try:
                     cursor = db.execute(
-                        "INSERT INTO users(email, display_name, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+                        """
+                        INSERT INTO users(
+                            email, display_name, password_salt, password_hash,
+                            created_at, email_verified
+                        ) VALUES (?, ?, ?, ?, ?, 0)
+                        """,
                         (email, name, salt, digest, now_iso()),
                     )
                     user_id = cursor.lastrowid
@@ -458,14 +614,158 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "INSERT INTO skill_ratings(user_id, skill_key, rating) VALUES (?, ?, 55)",
                         [(user_id, skill) for skill in SKILL_KEYS],
                     )
+                    token = issue_account_token(db, user_id, "verify_email", 30 * 60)
                 except sqlite3.IntegrityError:
                     self.send_json(409, {"ok": False, "error": "An account with that email already exists."})
                     return
+            try:
+                send_account_email(email, name, "verify_email", token)
+            except Exception as error:
+                print("[OI Auth] Verification email delivery failed:", type(error).__name__)
+                self.send_json(503, {
+                    "ok": False,
+                    "error": "Your account was created, but the verification email could not be sent. Use the resend option after email delivery is restored.",
+                })
+                return
+            self.send_json(201, {
+                "ok": True,
+                "email_verification_required": True,
+                "message": "Account created. Check your email to verify your address before signing in.",
+            })
+            return
+
+        if path == "/api/auth/verify-email":
+            token = str(payload.get("token", "")).strip()
+            if not token or len(token) > 200:
+                self.send_json(400, {"ok": False, "error": "This verification link is invalid or has expired."})
+                return
+            now = int(time.time())
+            with connect() as db:
+                record = db.execute(
+                    """
+                    SELECT token_hash, user_id, expires_at, used_at
+                    FROM account_tokens WHERE token_hash=? AND purpose='verify_email'
+                    """,
+                    (account_token_hash(token),),
+                ).fetchone()
+                if not record or record["used_at"] is not None or int(record["expires_at"]) < now:
+                    self.send_json(400, {"ok": False, "error": "This verification link is invalid or has expired."})
+                    return
+                db.execute(
+                    "UPDATE users SET email_verified=1 WHERE id=?",
+                    (record["user_id"],),
+                )
+                db.execute(
+                    "UPDATE account_tokens SET used_at=? WHERE token_hash=?",
+                    (now, record["token_hash"]),
+                )
+                user = db.execute(
+                    "SELECT id, email, display_name, session_version FROM users WHERE id=?",
+                    (record["user_id"],),
+                ).fetchone()
             self.send_json(
-                201,
-                {"ok": True, "user": {"id": user_id, "email": email, "display_name": name}},
-                self.send_cookie(make_session(user_id)),
+                200,
+                {"ok": True, "message": "Email verified successfully.", "user": {
+                    "id": user["id"], "email": user["email"], "display_name": user["display_name"]
+                }},
+                self.send_cookie(make_session(user["id"], user["session_version"])),
             )
+            return
+
+        if path == "/api/auth/resend-verification":
+            email = str(payload.get("email", "")).strip().lower()
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
+                self.send_json(400, {"ok": False, "error": "Enter a valid email address."})
+                return
+            if not smtp_configuration():
+                self.send_json(503, {"ok": False, "error": "Email delivery is temporarily unavailable."})
+                return
+            with connect() as db:
+                user = db.execute(
+                    "SELECT id, email, display_name FROM users WHERE email=? AND email_verified=0",
+                    (email,),
+                ).fetchone()
+                token = None
+                if user and token_requests_allowed(db, user["id"], "verify_email"):
+                    token = issue_account_token(db, user["id"], "verify_email", 30 * 60)
+            if user and token:
+                try:
+                    send_account_email(user["email"], user["display_name"], "verify_email", token)
+                except Exception as error:
+                    print("[OI Auth] Verification resend failed:", type(error).__name__)
+            self.send_json(200, {
+                "ok": True,
+                "message": "If that address belongs to an unverified account, a verification link has been sent.",
+            })
+            return
+
+        if path == "/api/auth/forgot-password":
+            email = str(payload.get("email", "")).strip().lower()
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
+                self.send_json(400, {"ok": False, "error": "Enter a valid email address."})
+                return
+            if not smtp_configuration():
+                self.send_json(503, {"ok": False, "error": "Password recovery email is temporarily unavailable."})
+                return
+            with connect() as db:
+                user = db.execute(
+                    "SELECT id, email, display_name FROM users WHERE email=? AND email_verified=1",
+                    (email,),
+                ).fetchone()
+                token = None
+                if user and token_requests_allowed(db, user["id"], "reset_password"):
+                    token = issue_account_token(db, user["id"], "reset_password", 60 * 60)
+            if user and token:
+                try:
+                    send_account_email(user["email"], user["display_name"], "reset_password", token)
+                except Exception as error:
+                    print("[OI Auth] Password reset email delivery failed:", type(error).__name__)
+            # Do not reveal whether an account exists for the supplied address.
+            self.send_json(200, {
+                "ok": True,
+                "message": "If a verified account uses that email, a password reset link has been sent.",
+            })
+            return
+
+        if path == "/api/auth/reset-password":
+            token = str(payload.get("token", "")).strip()
+            password = str(payload.get("password", ""))
+            if not token or len(token) > 200:
+                self.send_json(400, {"ok": False, "error": "This password reset link is invalid or has expired."})
+                return
+            if len(password) < 10 or len(password) > 200:
+                self.send_json(400, {"ok": False, "error": "Use a password with at least 10 characters."})
+                return
+            now = int(time.time())
+            salt = secrets.token_bytes(16)
+            digest = password_digest(password, salt)
+            with connect() as db:
+                record = db.execute(
+                    """
+                    SELECT token_hash, user_id, expires_at, used_at
+                    FROM account_tokens WHERE token_hash=? AND purpose='reset_password'
+                    """,
+                    (account_token_hash(token),),
+                ).fetchone()
+                if not record or record["used_at"] is not None or int(record["expires_at"]) < now:
+                    self.send_json(400, {"ok": False, "error": "This password reset link is invalid or has expired."})
+                    return
+                db.execute(
+                    """
+                    UPDATE users
+                    SET password_salt=?, password_hash=?, session_version=session_version+1
+                    WHERE id=?
+                    """,
+                    (salt, digest, record["user_id"]),
+                )
+                db.execute(
+                    "UPDATE account_tokens SET used_at=? WHERE user_id=? AND purpose='reset_password' AND used_at IS NULL",
+                    (now, record["user_id"]),
+                )
+            self.send_json(200, {
+                "ok": True,
+                "message": "Your password has been reset. You can now sign in with your new password.",
+            })
             return
 
         if path == "/api/auth/login":
@@ -473,7 +773,11 @@ class PlatformHandler(BaseHTTPRequestHandler):
             password = str(payload.get("password", ""))
             with connect() as db:
                 user = db.execute(
-                    "SELECT id, email, display_name, password_salt, password_hash FROM users WHERE email=?",
+                    """
+                    SELECT id, email, display_name, password_salt, password_hash,
+                           email_verified, session_version
+                    FROM users WHERE email=?
+                    """,
                     (email,),
                 ).fetchone()
             if not user or not hmac.compare_digest(
@@ -482,10 +786,17 @@ class PlatformHandler(BaseHTTPRequestHandler):
             ):
                 self.send_json(401, {"ok": False, "error": "Email or password is incorrect."})
                 return
+            if not int(user["email_verified"]):
+                self.send_json(403, {
+                    "ok": False,
+                    "code": "email_not_verified",
+                    "error": "Please verify your email address before signing in.",
+                })
+                return
             self.send_json(
                 200,
                 {"ok": True, "user": {"id": user["id"], "email": user["email"], "display_name": user["display_name"]}},
-                self.send_cookie(make_session(user["id"])),
+                self.send_cookie(make_session(user["id"], user["session_version"])),
             )
             return
 

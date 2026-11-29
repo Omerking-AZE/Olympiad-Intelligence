@@ -367,6 +367,9 @@ Open the local Vite URL shown in the terminal (normally http://localhost:5173).
 ### Local account behavior
 
 - Sign-up and sign-in use an HTTP-only, signed session cookie and salted PBKDF2 password hashes.
+- New accounts require email verification; password recovery uses one-use, time-limited email links.
+- Existing accounts are retained as verified during the account-security database migration.
+- Email delivery must be configured through SMTP environment variables before new sign-ups can work.
 - Each account has its own skill ratings and practice history in SQLite.
 - Each account receives a distinct deterministic problem order and an unseen-problem queue.
 - A problem can be rated once per account to prevent repeated submissions from inflating a rating.
@@ -375,7 +378,7 @@ Open the local Vite URL shown in the terminal (normally http://localhost:5173).
 
 ### Important deployment note
 
-This server is intended for local development. Before exposing it publicly, use HTTPS, a managed database, server-side rate limiting, password reset and email verification, secure cookie settings, backups, and a production application server. Do not commit the SQLite database, image cache, generated security key, passwords, or .env files.
+This server uses a production database when Turso is configured. Email verification and password recovery are implemented, but require SMTP settings on the API host before new registrations can be enabled. Follow [docs/PRODUCTION_SETUP.md](docs/PRODUCTION_SETUP.md) for the exact environment variables, secure-cookie setting, always-on hosting considerations, and legal launch checklist. Keep HTTPS enabled and maintain database backups. Do not commit SQLite databases, image caches, generated security keys, passwords, or .env files.
 
 ### MathNet attribution and data rights
 

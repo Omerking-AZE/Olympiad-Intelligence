@@ -78,45 +78,167 @@ function downloadCard(profile: StudentIntelligence) {
   document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
 }
 
-function AuthScreen({ onAuthenticated, initialMode, onExit }: { onAuthenticated: (user: User) => void; initialMode: "login" | "signup"; onExit?: () => void }) {
-  const [mode, setMode] = useState<"login" | "signup">(initialMode);
-  const [name, setName] = useState(""); const [email, setEmail] = useState("");
-  const [password, setPassword] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setBusy(true);
-    try {
-      const result = await api<{ user: User }>("/api/auth/" + mode, {
-        method:"POST", body:JSON.stringify({ name, email, password }),
-      });
-      onAuthenticated(result.user);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not sign in.");
-    } finally { setBusy(false); }
+type AuthMode = "login" | "signup" | "forgot" | "reset" | "resend";
+
+function AuthScreen({
+  onAuthenticated,
+  initialMode,
+  resetToken,
+  onExit,
+}: {
+  onAuthenticated: (user: User) => void;
+  initialMode: "login" | "signup" | "reset";
+  resetToken?: string;
+  onExit?: () => void;
+}) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function changeMode(next: AuthMode) {
+    setMode(next);
+    setError("");
+    setMessage("");
+    setPassword("");
   }
-  return <main className="oi-auth-screen">{onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← Back to website</button>}
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      if (mode === "signup") {
+        const result = await api<{ message: string }>("/api/auth/signup", {
+          method: "POST",
+          body: JSON.stringify({ name, email, password }),
+        });
+        changeMode("login");
+        setMessage(result.message);
+      } else if (mode === "login") {
+        const result = await api<{ user: User }>("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
+        onAuthenticated(result.user);
+      } else if (mode === "forgot") {
+        const result = await api<{ message: string }>("/api/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        changeMode("login");
+        setMessage(result.message);
+      } else if (mode === "resend") {
+        const result = await api<{ message: string }>("/api/auth/resend-verification", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        changeMode("login");
+        setMessage(result.message);
+      } else {
+        const result = await api<{ message: string }>("/api/auth/reset-password", {
+          method: "POST",
+          body: JSON.stringify({ token: resetToken, password }),
+        });
+        setPassword("");
+        window.history.replaceState({}, "", window.location.pathname);
+        changeMode("login");
+        setMessage(result.message);
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The request could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const heading = mode === "signup"
+    ? "Make progress measurable."
+    : mode === "forgot"
+      ? "Forgot your password?"
+      : mode === "reset"
+        ? "Choose a new password."
+        : mode === "resend"
+          ? "Verify your email."
+          : "Welcome back.";
+
+  const description = mode === "signup"
+    ? "Create your own workspace. Your practice history, skill ratings, and player card belong to your account."
+    : mode === "forgot"
+      ? "Enter the email address connected to your account. We will send a reset link if a verified account matches."
+      : mode === "reset"
+        ? "Choose a new password for your Olympiad Intelligence account."
+        : mode === "resend"
+          ? "Enter the email address you used to register and we will resend the verification link if needed."
+          : "Sign in to continue your personalized olympiad training.";
+
+  const submitLabel = mode === "signup"
+    ? "Create account"
+    : mode === "forgot"
+      ? "Send reset link"
+      : mode === "reset"
+        ? "Save new password"
+        : mode === "resend"
+          ? "Resend verification"
+          : "Sign in";
+
+  return <main className="oi-auth-screen">
+    {onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← Back to website</button>}
     <div className="oi-auth-orbit oi-auth-orbit-a"/><div className="oi-auth-orbit oi-auth-orbit-b"/>
     <section className="oi-auth-card">
       <div className="oi-auth-brand"><span>∑</span><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
       <div className="oi-auth-eyebrow">YOUR PERSONAL MATHEMATICS PROFILE</div>
-      <h1>{mode === "signup" ? "Make progress measurable." : "Welcome back."}</h1>
-      <p className="oi-auth-intro">{mode === "signup" ? "Create your own workspace. Your practice history, skill ratings, and player card belong to your account." : "Sign in to continue your personalized olympiad training."}</p>
-      <div className="oi-auth-tabs">
-        <button className={mode === "signup" ? "active" : ""} type="button" onClick={() => {setMode("signup");setError("");}}>Create account</button>
-        <button className={mode === "login" ? "active" : ""} type="button" onClick={() => {setMode("login");setError("");}}>Sign in</button>
-      </div>
+      <h1>{heading}</h1>
+      <p className="oi-auth-intro">{description}</p>
+
+      {(mode === "login" || mode === "signup") ? (
+        <div className="oi-auth-tabs">
+          <button className={mode === "signup" ? "active" : ""} type="button" onClick={() => changeMode("signup")}>Create account</button>
+          <button className={mode === "login" ? "active" : ""} type="button" onClick={() => changeMode("login")}>Sign in</button>
+        </div>
+      ) : (
+        <button className="oi-auth-return-link" type="button" onClick={() => changeMode("login")}>← Back to sign in</button>
+      )}
+
       <form onSubmit={submit} className="oi-auth-form">
         {mode === "signup" && <label>Your name<input autoComplete="name" value={name} onChange={(e)=>setName(e.target.value)} placeholder="How should we call you?" minLength={2} maxLength={60} required/></label>}
-        <label>Email address<input type="email" autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} placeholder="you@example.com" maxLength={254} required/></label>
-        <label>Password<input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(e)=>setPassword(e.target.value)} placeholder={mode === "signup" ? "At least 10 characters" : "Your password"} minLength={mode === "signup" ? 10 : 1} maxLength={200} required/></label>
+        {mode !== "reset" && <label>Email address<input type="email" autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} placeholder="you@example.com" maxLength={254} required/></label>}
+        {(mode === "login" || mode === "signup" || mode === "reset") && (
+          <label>{mode === "reset" ? "New password" : "Password"}
+            <input
+              type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(e)=>setPassword(e.target.value)}
+              placeholder={mode === "login" ? "Your password" : "At least 10 characters"}
+              minLength={mode === "login" ? 1 : 10}
+              maxLength={200}
+              required
+            />
+          </label>
+        )}
+        {message && <div className="oi-auth-success" role="status">{message}</div>}
         {error && <div className="oi-inline-error" role="alert">{error}</div>}
-        <button className="oi-primary-cta" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "signup" ? "Create my profile" : "Sign in"} <span>↗</span></button>
+        <button className="oi-primary-cta" type="submit" disabled={busy}>
+          {busy ? "Please wait…" : submitLabel} <span>↗</span>
+        </button>
       </form>
+
+      {mode === "login" && (
+        <div className="oi-auth-assistance">
+          <button type="button" onClick={() => changeMode("forgot")}>Forgot password?</button>
+          <button type="button" onClick={() => changeMode("resend")}>Resend verification email</button>
+        </div>
+      )}
       <div className="oi-auth-foot"><span>✦</span> Your data is kept separate from other student profiles.</div>
     </section>
     <div className="oi-auth-footer">A PERSONAL PRACTICE SPACE · BUILT AROUND MATHEMATICAL THINKING</div>
   </main>;
 }
-
 function PlayerCard({ profile, onDownload }: { profile: StudentIntelligence; onDownload: () => void }) {
   const rating = Math.round(profile.overall_rating || 55); const tier = tierFor(rating);
   const [expanded, setExpanded] = useState(false);
@@ -219,7 +341,7 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   </section>;
 }
 
-export default function AuthApp({ initialMode = "signup", onExit }: { initialMode?: "login" | "signup"; onExit?: () => void }) {
+export default function AuthApp({ initialMode = "signup", resetToken, onExit }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void }) {
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>("overview");const [error,setError]=useState("");
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
@@ -235,7 +357,7 @@ export default function AuthApp({ initialMode = "signup", onExit }: { initialMod
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?"Welcome, "+first+".":"Your mathematics, in focus.";},[profile?.student_name]);
   
-  if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} onExit={onExit}/>;
+  if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
   return <main className="oi-platform">
     <header className="oi-platform-header">
       <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("overview");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>

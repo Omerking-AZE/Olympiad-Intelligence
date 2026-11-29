@@ -26,6 +26,51 @@ const features = [
   },
 ];
 
+const steps = [
+  {
+    number: "01",
+    title: "Create your account",
+    description: "Register with an email address and verify it. Your personal workspace keeps your attempts and progress separate.",
+  },
+  {
+    number: "02",
+    title: "Choose a problem",
+    description: "Explore the problem bank and find tasks by subject, competition, and estimated difficulty.",
+  },
+  {
+    number: "03",
+    title: "Record and reflect",
+    description: "Mark problems as solved or attempted. Your profile summarizes the practice evidence collected over time.",
+  },
+];
+
+const faqs = [
+  {
+    question: "Is the rating an official olympiad score?",
+    answer: "No. It is an internal practice indicator based on recorded activity and the platform's current methodology. It is not an official contest result and should not be used to compare students as if it were an exam grade.",
+  },
+  {
+    question: "How does my profile change?",
+    answer: "When you record a problem as solved or attempted, the platform associates it with a mathematical skill area and updates the related practice indicators. The estimate is limited by the quality and amount of available data.",
+  },
+  {
+    question: "Are all problems available in English?",
+    answer: "Not necessarily. Some problems remain in their source language, and machine-translated material is labelled so students know that the wording may need checking against the original.",
+  },
+  {
+    question: "Can other students see my account?",
+    answer: "The current workspace is private to the signed-in account. The platform does not currently publish a public student leaderboard or public student profile.",
+  },
+  {
+    question: "What if I forget my password?",
+    answer: "Use the Forgot password link on the sign-in screen. A password reset link will be sent to the verified email address associated with the account.",
+  },
+  {
+    question: "Does Olympiad Intelligence replace teachers or official sources?",
+    answer: "No. It is a practice and reflection tool. Always check official competition materials and ask a teacher when a problem statement, translation, or explanation is unclear.",
+  },
+];
+
 export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps) {
   return (
     <div className="oi-public-site">
@@ -41,6 +86,8 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
         <nav className="oi-public-nav" aria-label="Main navigation">
           <a href="#home">Home</a>
           <a href="#features">Platform</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="#faq">FAQ</a>
           <a href="#about">About</a>
           <a href="#contact-owner">Contact owner</a>
         </nav>
@@ -113,21 +160,99 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
           </div>
         </section>
 
-        <section className="oi-public-placeholder" id="about" aria-labelledby="oi-about-title">
-          <span>01 — INFORMATION</span>
-          <h2 id="oi-about-title">About</h2>
+        <section className="oi-public-how" id="how-it-works" aria-labelledby="oi-how-title">
+          <div className="oi-public-section-heading">
+            <span className="oi-public-section-kicker">HOW IT WORKS</span>
+            <h2 id="oi-how-title">Small steps.<br /><em>Meaningful progress.</em></h2>
+          </div>
+          <div className="oi-public-steps">
+            {steps.map((step) => (
+              <article className="oi-public-step" key={step.number}>
+                <span>{step.number}</span>
+                <h3>{step.title}</h3>
+                <p>{step.description}</p>
+              </article>
+            ))}
+          </div>
+          <p className="oi-public-method-note">
+            Ratings are estimates, not official results. They become more informative as you record more practice.
+          </p>
         </section>
 
-        <section className="oi-public-placeholder oi-public-placeholder-last" id="contact-owner" aria-labelledby="oi-contact-title">
-          <span>02 — GET IN TOUCH</span>
+        <section className="oi-public-faq" id="faq" aria-labelledby="oi-faq-title">
+          <div className="oi-public-section-heading">
+            <span className="oi-public-section-kicker">QUESTIONS</span>
+            <h2 id="oi-faq-title">Good to <em>know.</em></h2>
+          </div>
+          <div className="oi-public-faq-list">
+            {faqs.map((faq) => (
+              <details className="oi-public-faq-item" key={faq.question}>
+                <summary>{faq.question}<span aria-hidden="true">＋</span></summary>
+                <p>{faq.answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <section className="oi-public-about" id="about" aria-labelledby="oi-about-title">
+          <span className="oi-public-section-kicker">ABOUT THE PROJECT</span>
+          <h2 id="oi-about-title">A workspace for thoughtful mathematics practice.</h2>
+          <p>
+            Olympiad Intelligence is an educational project focused on mathematical problem practice,
+            skill reflection, and problem difficulty analysis. Its indicators are designed to support
+            learning — not to replace teachers, official contest results, or a student's own judgement.
+          </p>
+        </section>
+
+        <section className="oi-public-legal" id="privacy-policy" aria-labelledby="oi-privacy-title">
+          <div className="oi-public-legal-heading">
+            <span className="oi-public-section-kicker">DATA & PRIVACY</span>
+            <h2 id="oi-privacy-title">Privacy Policy</h2>
+            <span className="oi-public-draft-label">Draft · 29 November 2026</span>
+          </div>
+          <div className="oi-public-legal-copy">
+            <p><strong>Information this service handles.</strong> If you create an account, the platform stores your display name, email address, a salted password hash, and the practice activity you choose to record, such as problems marked solved or attempted and the resulting skill indicators. The application does not need your school, home address, date of birth, or other sensitive personal details to provide the current features.</p>
+            <p><strong>How information is used.</strong> Account information is used to authenticate you, provide your private workspace, preserve your practice history, recover access, and protect the service. The platform does not currently run advertising or sell account information.</p>
+            <p><strong>Passwords and cookies.</strong> Passwords are not stored as readable text; the server stores salted PBKDF2-HMAC-SHA-256 password hashes. The sign-in session uses an HttpOnly cookie with SameSite=Lax. Production deployment should set the Secure cookie flag so browsers send it only over HTTPS.</p>
+            <p><strong>Service providers.</strong> The website, API, database, and email delivery may be processed by the infrastructure providers configured by the project owner, currently including Vercel, Render, Turso, and an SMTP email provider. These providers process data as needed to operate the service and under their own terms.</p>
+            <p><strong>Retention and requests.</strong> Account and practice data is retained while an account remains active. The current version does not yet provide a self-service account deletion control. Owner contact details have not yet been published; a usable contact and deletion-request route must be added before broad public launch.</p>
+            <p><strong>Students under the age of majority.</strong> The platform is intended for educational use. Younger students should use it with a parent or guardian where required by the rules that apply to them. Do not enter information about another person without permission.</p>
+            <p><strong>Changes.</strong> This policy may be updated as the platform changes. The date above indicates when this draft was prepared, not a guarantee of legal compliance in every country.</p>
+          </div>
+        </section>
+
+        <section className="oi-public-legal" id="terms-of-service" aria-labelledby="oi-terms-title">
+          <div className="oi-public-legal-heading">
+            <span className="oi-public-section-kicker">SERVICE RULES</span>
+            <h2 id="oi-terms-title">Terms of Service</h2>
+            <span className="oi-public-draft-label">Draft · 29 November 2026</span>
+          </div>
+          <div className="oi-public-legal-copy">
+            <p><strong>Educational purpose.</strong> Olympiad Intelligence is a practice and learning aid. Its ratings, difficulty estimates, recommendations, translations, and extracted answers may be incomplete or inaccurate. They are not official competition scores, certified assessments, or a substitute for teachers and original contest materials.</p>
+            <p><strong>Accounts.</strong> Keep your login details private, use an email address you control, and provide accurate account information. You are responsible for activity carried out through your account. Email verification is required for new accounts.</p>
+            <p><strong>Acceptable use.</strong> Do not attempt to disrupt the service, access another user's account or data, bypass security controls, upload malicious content, or use the platform in a way that violates applicable law or the rights of others.</p>
+            <p><strong>Problem sources and intellectual property.</strong> The platform may reference problem statements, translations, or materials originating from third-party competitions and collections. Their respective owners retain their rights. The project does not claim ownership of third-party source material.</p>
+            <p><strong>Availability and changes.</strong> Features may be changed, paused, or removed as the project develops. The service is provided as an educational project without a promise of uninterrupted availability, error-free results, or permanent data availability.</p>
+            <p><strong>Minors.</strong> If you are a minor, use the service with a parent or guardian where required by applicable rules. Do not use the platform to share private information about yourself or another person.</p>
+            <p><strong>Questions.</strong> The Contact owner section will be completed when the project owner supplies public contact details. These draft terms should be reviewed for the countries in which the service will be offered before broad public launch.</p>
+          </div>
+        </section>
+
+        <section className="oi-public-contact" id="contact-owner" aria-labelledby="oi-contact-title">
+          <span className="oi-public-section-kicker">GET IN TOUCH</span>
           <h2 id="oi-contact-title">Contact owner</h2>
+          <p>Public contact details will be added here.</p>
         </section>
       </main>
 
       <footer className="oi-public-footer">
         <a className="oi-public-footer-brand" href="#home">∑ &nbsp; OLYMPIAD INTELLIGENCE</a>
         <span>Mathematical thinking · Practice · Progress</span>
-        <a href="#home">Back to top ↑</a>
+        <div className="oi-public-footer-links">
+          <a href="#privacy-policy">Privacy</a>
+          <a href="#terms-of-service">Terms</a>
+          <a href="#home">Back to top ↑</a>
+        </div>
       </footer>
     </div>
   );
