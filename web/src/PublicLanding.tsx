@@ -215,7 +215,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
             <p><strong>How information is used.</strong> Account information is used to authenticate you, provide your private workspace, preserve your practice history, recover access, and protect the service. The platform does not currently run advertising or sell account information.</p>
             <p><strong>Passwords and cookies.</strong> Passwords are not stored as readable text; the server stores salted PBKDF2-HMAC-SHA-256 password hashes. The sign-in session uses an HttpOnly cookie with SameSite=Lax. Production deployment should set the Secure cookie flag so browsers send it only over HTTPS.</p>
             <p><strong>Service providers.</strong> The website, API, database, and email delivery may be processed by the infrastructure providers configured by the project owner, currently including Vercel, Render, Turso, and an SMTP email provider. These providers process data as needed to operate the service and under their own terms.</p>
-            <p><strong>Retention and requests.</strong> Account and practice data is retained while an account remains active. The current version does not yet provide a self-service account deletion control. Owner contact details have not yet been published; a usable contact and deletion-request route must be added before broad public launch.</p>
+            <p><strong>Retention and requests.</strong> Account and practice data is retained while an account remains active. The current version does not yet provide a self-service account deletion control. The project owner can be contacted using the email address and phone number in the Contact owner section. Account deletion requests can be sent to the owner by email.</p>
             <p><strong>Students under the age of majority.</strong> The platform is intended for educational use. Younger students should use it with a parent or guardian where required by the rules that apply to them. Do not enter information about another person without permission.</p>
             <p><strong>Changes.</strong> This policy may be updated as the platform changes. The date above indicates when this draft was prepared, not a guarantee of legal compliance in every country.</p>
           </div>
@@ -234,14 +234,24 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
             <p><strong>Problem sources and intellectual property.</strong> The platform may reference problem statements, translations, or materials originating from third-party competitions and collections. Their respective owners retain their rights. The project does not claim ownership of third-party source material.</p>
             <p><strong>Availability and changes.</strong> Features may be changed, paused, or removed as the project develops. The service is provided as an educational project without a promise of uninterrupted availability, error-free results, or permanent data availability.</p>
             <p><strong>Minors.</strong> If you are a minor, use the service with a parent or guardian where required by applicable rules. Do not use the platform to share private information about yourself or another person.</p>
-            <p><strong>Questions.</strong> The Contact owner section will be completed when the project owner supplies public contact details. These draft terms should be reviewed for the countries in which the service will be offered before broad public launch.</p>
+            <p><strong>Questions.</strong> The project owner can be contacted using the details in the Contact owner section. These draft terms should be reviewed for the countries in which the service will be offered before broad public launch.</p>
           </div>
         </section>
 
         <section className="oi-public-contact" id="contact-owner" aria-labelledby="oi-contact-title">
           <span className="oi-public-section-kicker">GET IN TOUCH</span>
           <h2 id="oi-contact-title">Contact owner</h2>
-          <p>Public contact details will be added here.</p>
+          <p>For questions, feedback, or support, you can reach the project owner through the contact details below.</p>
+          <div className="oi-public-contact-details">
+            <a href="mailto:olympiad.intelligence@gmail.com">
+              <span aria-hidden="true">✉</span>
+              <span><small>EMAIL</small><strong>olympiad.intelligence@gmail.com</strong></span>
+            </a>
+            <a href="tel:+994556135351">
+              <span aria-hidden="true">☎</span>
+              <span><small>PHONE</small><strong>+994 55 613 53 51</strong></span>
+            </a>
+          </div>
         </section>
       </main>
 
