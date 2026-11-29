@@ -3,6 +3,7 @@ import PublicLanding from "./PublicLanding";
 
 type AuthMode = "login" | "signup" | "reset";
 type VerificationState = "loading" | "success" | "error" | null;
+type Theme = "dark" | "light";
 
 // The private workspace is downloaded only when the visitor chooses to authenticate.
 const AuthApp = lazy(() => import("./AuthApp"));
@@ -25,6 +26,17 @@ export default function App() {
   const search = new URLSearchParams(window.location.search);
   const verificationToken = search.get("verify");
   const resetToken = search.get("reset") || undefined;
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      return window.localStorage.getItem("oi-theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem("oi-theme", theme); } catch { /* storage may be unavailable */ }
+  }, [theme]);
+  const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
   const [authMode, setAuthMode] = useState<AuthMode | null>(() => resetToken ? "reset" : null);
   const [verificationState, setVerificationState] = useState<VerificationState>(
     () => verificationToken ? "loading" : null,
