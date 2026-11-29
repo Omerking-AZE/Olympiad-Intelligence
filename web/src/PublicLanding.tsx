@@ -3,6 +3,8 @@ import "./PublicLanding.css";
 type PublicLandingProps = {
   onLogin: () => void;
   onSignup: () => void;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
 };
 
 const features = [
