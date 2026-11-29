@@ -34,3 +34,11 @@
 .oi-auth-back{position:absolute;top:24px;left:clamp(18px,4vw,48px);z-index:2;color:#c9d2e8;background:rgba(255,255,255,.035);border:1px solid rgba(179,199,235,.17);border-radius:10px;padding:10px 13px;font:600 11px Manrope,system-ui,sans-serif;transition:background .18s ease,border-color .18s ease}.oi-auth-back:hover{background:rgba(169,139,255,.1);border-color:rgba(169,139,255,.35)}@media(max-width:620px){.oi-auth-back{top:14px;left:14px}}
 
 
+
+/* Password visibility control */
+.oi-password-field{position:relative;display:flex;align-items:center}
+.oi-auth-form .oi-password-field input{padding-right:48px}
+.oi-password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:#8997b2;cursor:pointer;transition:color .18s ease,background .18s ease}
+.oi-password-toggle:hover{color:#d9ccff;background:rgba(169,139,255,.12)}
+.oi-password-toggle:focus-visible{outline:2px solid #bba5ff;outline-offset:2px}
+.oi-password-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
