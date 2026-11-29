@@ -83,17 +83,19 @@ def read_session(token):
 
 
 def email_api_configuration():
-    """Return the Resend HTTPS API configuration, or None until fully configured."""
-    api_key = os.getenv("OI_EMAIL_API_KEY", "").strip()
-    sender = os.getenv("OI_EMAIL_FROM", "").strip()
-    if not api_key or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", sender):
+    """Return the Google Apps Script email relay configuration, or None."""
+    endpoint = os.getenv("OI_GMAIL_SCRIPT_URL", "").strip()
+    secret = os.getenv("OI_GMAIL_SCRIPT_SECRET", "").strip()
+    parsed = urlparse(endpoint)
+    valid_path = re.fullmatch(r"/macros/s/[^/]+/exec", parsed.path or "")
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "script.google.com"
+        or not valid_path
+        or len(secret) < 32
+    ):
         return None
-    return {
-        "api_key": api_key,
-        "sender": sender,
-        "sender_name": os.getenv("OI_EMAIL_FROM_NAME", "Olympiad Intelligence").strip()
-        or "Olympiad Intelligence",
-    }
+    return {"endpoint": endpoint, "secret": secret}
 
 
 def account_token_hash(token):
@@ -127,10 +129,10 @@ def token_requests_allowed(db, user_id, purpose, limit=3):
 
 
 def send_account_email(recipient, display_name, purpose, token):
-    """Send account email through Resend's HTTPS API (port 443)."""
+    """Send account email through a private Google Apps Script HTTPS relay."""
     config = email_api_configuration()
     if not config:
-        raise RuntimeError("Email API delivery is not configured.")
+        raise RuntimeError("Gmail email delivery is not configured.")
 
     base_url = os.getenv(
         "OI_PUBLIC_URL", "https://olympiad-intelligence.vercel.app"
@@ -173,17 +175,16 @@ def send_account_email(recipient, display_name, purpose, token):
         "Olympiad Intelligence"
     )
     payload = {
-        "from": f"{config['sender_name']} <{config['sender']}>",
-        "to": [recipient],
+        "secret": config["secret"],
+        "to": recipient,
         "subject": subject,
-        "html": html_content,
         "text": text_content,
+        "html": html_content,
     }
     request = Request(
-        "https://api.resend.com/emails",
+        config["endpoint"],
         data=json.dumps(payload).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {config['api_key']}",
             "Content-Type": "application/json",
             "Accept": "application/json",
         },
@@ -191,23 +192,23 @@ def send_account_email(recipient, display_name, purpose, token):
     )
 
     try:
-        with urlopen(request, timeout=20) as response:
+        with urlopen(request, timeout=25) as response:
             status = int(response.status)
-            response_body = response.read(64 * 1024)
+            response_body = response.read(16 * 1024)
         if not 200 <= status < 300:
-            raise RuntimeError(f"Email API request failed (HTTP {status}).")
+            raise RuntimeError(f"Gmail email relay failed (HTTP {status}).")
         result = json.loads(response_body.decode("utf-8"))
-        if not isinstance(result, dict) or not result.get("id"):
-            raise RuntimeError("Email API returned an unexpected response.")
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            error = result.get("error", "Email relay did not confirm delivery.") if isinstance(result, dict) else "Invalid email relay response."
+            raise RuntimeError(str(error)[:200])
     except HTTPError as error:
-        # Do not log provider response bodies: they can contain account metadata.
-        raise RuntimeError(f"Email API rejected the message (HTTP {error.code}).") from None
+        raise RuntimeError(f"Gmail email relay rejected the request (HTTP {error.code}).") from None
     except URLError as error:
-        raise RuntimeError("Could not connect to the email API over HTTPS.") from error
+        raise RuntimeError("Could not connect to the Gmail email relay over HTTPS.") from error
     except (TimeoutError, OSError) as error:
-        raise RuntimeError("The email API connection failed.") from error
+        raise RuntimeError("The Gmail email relay connection failed.") from error
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise RuntimeError("Email API returned an invalid response.") from error
+        raise RuntimeError("Gmail email relay returned an invalid response.") from error
 
 def password_digest(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310_000)

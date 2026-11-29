@@ -1,46 +1,67 @@
-# Production setup — account emails and hosting
+# Production setup — Gmail verification and password recovery
 
-This document contains the production configuration required for account verification and password reset. Never commit API keys, email credentials, or other secrets to Git.
+This guide configures account verification and password-reset email using a Gmail account, Google Apps Script, and HTTPS. It does not require buying a custom domain. Never commit passwords, webhook secrets, or other credentials to Git.
 
-## 1. Configure transactional email with Resend
+## 1. How the free email relay works
 
-Render Free blocks outbound SMTP ports 25, 465, and 587. Olympiad Intelligence therefore sends account emails through the Resend REST API over HTTPS (port 443).
+Render Free blocks outbound SMTP ports 25, 465, and 587. The Olympiad Intelligence API therefore sends a small HTTPS request to a Google Apps Script Web App. That script calls Google's MailApp service and sends the message from the Gmail account that owns/deploys the script.
 
-### Important sender requirement
+The public website stays at `https://olympiad-intelligence.vercel.app`. The email sender can remain `olympiad.intelligence@gmail.com`, provided that account owns and deploys the Apps Script.
 
-A Resend API key and a verified sending domain are both needed for real users. The shared `onboarding@resend.dev` sender is only for testing and can deliver only to the email address used for the Resend account. It is not suitable for general registration or password recovery.
+For a consumer Gmail account, Google currently lists a quota of 100 email recipients per day for Apps Script mail services. Quotas may change and sending may stop temporarily after the limit is reached. This is a small-project option, not a bulk-email service.
 
-Use a domain that you or your parent/guardian control. Add it in the Resend dashboard, then publish the exact DNS records Resend provides (including DKIM and SPF-related records) at the domain's DNS provider. Wait until Resend marks the domain as verified. Choose a sender address on that verified domain, for example `no-reply@mail.example.org` if `mail.example.org` is the domain/subdomain you verified.
+## 2. Create the Gmail relay
 
-Do not use a Gmail address such as `olympiad.intelligence@gmail.com` as the sender for this API integration. Gmail's domain is not yours to authenticate. Do not attempt to send from `vercel.app` either; that domain is controlled by the hosting provider.
+Use the Gmail account that should appear as the sender. With a parent/guardian's help where needed:
 
-### Render environment variables
+1. Open [Google Apps Script](https://script.google.com/home) and create a new project named `Olympiad Intelligence Email Relay`.
+2. Replace the default contents of `Code.gs` with the contents of [google_apps_script/Code.gs](../google_apps_script/Code.gs) from this repository.
+3. In Project Settings, enable **Show "appsscript.json" manifest file in editor**. Open `appsscript.json` and replace its contents with [google_apps_script/appsscript.json](../google_apps_script/appsscript.json) from this repository. Save the project.
+4. Generate a long random shared secret in your terminal:
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+   Keep that value private. Do not paste it into chat, GitHub, or screenshots.
+5. In Apps Script, open **Project Settings → Script Properties → Add script property**. Set the property name to `OI_WEBHOOK_SECRET` and its value to the generated secret. Save it.
+6. Click **Deploy → New deployment**. Select **Web app**. Set **Execute as** to **Me** (the Gmail account that should send the email), and **Who has access** to **Anyone** (anonymous access, because Render will call it server-to-server). Authorize the script when Google asks.
+7. Deploy and copy the Web app URL. It should start with `https://script.google.com/macros/s/` and end with `/exec`.
 
-Open the Olympiad Intelligence API service in Render → Environment and add:
+If Google does not offer the **Anyone** access setting for the account, do not try to bypass that restriction. Ask a parent/guardian to help check the account's allowed deployment options. The Render API cannot call a web app that requires an interactive Google sign-in.
+
+## 3. Configure Render
+
+Open the Olympiad Intelligence API service in Render → Environment. Add:
 
 | Variable | Value |
 | --- | --- |
-| `OI_EMAIL_API_KEY` | Resend API key (keep it secret; use a sending-only key if available) |
-| `OI_EMAIL_FROM` | Verified sender address on your domain, e.g. `no-reply@mail.example.org` |
-| `OI_EMAIL_FROM_NAME` | `Olympiad Intelligence` |
+| `OI_GMAIL_SCRIPT_URL` | The deployed Apps Script Web app URL ending in `/exec` |
+| `OI_GMAIL_SCRIPT_SECRET` | The same random secret stored as `OI_WEBHOOK_SECRET` in Apps Script |
 | `OI_PUBLIC_URL` | `https://olympiad-intelligence.vercel.app` |
 | `OI_COOKIE_SECURE` | `1` |
 
-Keep the existing `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `OI_SESSION_SECRET`, and `OI_ALLOWED_ORIGINS` values unchanged. The old `OI_SMTP_*` variables are no longer used after this change and can be removed from Render once the API deployment is active.
+Keep the existing `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `OI_SESSION_SECRET`, and `OI_ALLOWED_ORIGINS` values unchanged. The previous `OI_EMAIL_API_KEY`, `OI_EMAIL_FROM`, `OI_EMAIL_FROM_NAME`, and `OI_SMTP_*` settings are not used by this Gmail Apps Script integration and can be removed after the new API deployment is active.
 
-Save the environment and let Render restart the API service. Do not paste the API key into chat, GitHub, source code, screenshots, or a `VITE_*` variable; it must exist only in the backend environment.
+The webhook secret must be stored only in Apps Script Script Properties and the Render backend environment. Never put it in frontend code, a `VITE_*` variable, Git, a public document, or a screenshot. The public Apps Script URL alone is not enough to send mail; the script checks the shared secret before sending.
 
-### Safe test sequence
+Save the environment and let Render restart the API service.
 
-1. First send a test email from Resend to the inbox associated with the Resend account using its test sender, if needed.
-2. Verify your own sending domain in Resend and configure `OI_EMAIL_FROM` to an address on that domain.
-3. In the live Olympiad Intelligence site, open Login → Resend verification email for an account that was created but remains unverified.
-4. Verify the received link. Then sign in and test Forgot password with the same verified account.
-5. Do not create a second account with the same email address; the earlier incomplete signup already created the account record.
+## 4. Test the account that was already created
 
-Until the Resend API key and verified sender are configured, new registrations and account email actions remain unavailable. This is intentional: users must not be left with accounts that cannot be verified.
+The earlier incomplete sign-up already created an unverified account record. Do not register the same email address again.
 
-## 2. Account security behaviour
+After the Apps Script relay is deployed, Render variables are saved, and the updated backend is deployed:
+
+1. Open Olympiad Intelligence → **Login**.
+2. Choose **Resend verification email** and enter the email address used for the incomplete sign-up.
+3. Check Inbox and Spam/Junk for a message from the Gmail account that owns the Apps Script.
+4. Open the verification link. Then sign in.
+5. Test **Forgot password?** using the verified account.
+
+If delivery fails, open the Apps Script project → **Executions** and inspect the latest run. Do not share the shared secret or any email link containing a verification/reset token.
+
+New sign-ups remain unavailable until both Apps Script and Render are configured. This prevents creating accounts that cannot be verified.
+
+## 5. Account security behaviour
 
 - New accounts are created as unverified and cannot sign in until they open the one-use email verification link.
 - Verification links expire after 30 minutes.
@@ -51,15 +72,13 @@ Until the Resend API key and verified sender are configured, new registrations a
 - Verification and reset email requests are limited to three token requests per account and purpose per hour.
 - Existing accounts are migrated as verified so their owners do not lose access after the account-security migration.
 
-## 3. Always-on backend hosting
+## 6. Always-on backend hosting
 
 The public landing page is served by Vercel and does not need to wait for the API. The private workspace still uses the Render API and Turso database.
 
-A free API service may sleep when idle, so the first sign-in or data request after an idle period can be delayed. For a consistently responsive product, choose an always-on backend plan or move the API to another host that does not suspend idle services.
+A free API service may sleep when idle, so the first sign-in or data request after an idle period can be delayed. This repository change does not upgrade a hosting plan or create a paid service. Do not use artificial keep-alive traffic as a substitute for a proper always-on plan.
 
-This repository change does not upgrade a hosting plan or create a paid service. Review provider pricing with a parent/guardian before changing plans or purchasing a domain. Do not use artificial keep-alive traffic as a substitute for a proper always-on plan.
-
-## 4. Legal pages before a public launch
+## 7. Legal pages before a public launch
 
 The website includes draft Privacy Policy and Terms of Service sections. They describe the current data model and educational purpose, but they are not legal advice or a determination that the service complies with every country's requirements.
 
@@ -69,6 +88,6 @@ Before inviting a broad public audience:
 3. Review the policy and terms for the countries where the service will be offered, especially because students may be minors.
 4. Revisit the text whenever data collection, analytics, advertising, payments, or hosting providers change.
 
-## 5. SEO files
+## 8. SEO files
 
 The web build includes canonical and Open Graph metadata, a SoftwareApplication structured-data description, a robots file, and a sitemap. The legal and FAQ material currently lives as sections on the public homepage, so the sitemap intentionally lists the homepage only.

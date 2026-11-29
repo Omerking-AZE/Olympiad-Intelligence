@@ -85,32 +85,45 @@ class TestAccountSecurity(unittest.TestCase):
         self.assertEqual(app_server.account_token_hash(token), expected)
         self.assertNotEqual(app_server.account_token_hash(token), token)
 
-    def test_missing_email_api_configuration_is_not_ready(self):
+    def test_missing_gmail_script_configuration_is_not_ready(self):
         with patch.dict(os.environ, {
-            "OI_EMAIL_API_KEY": "",
-            "OI_EMAIL_FROM": "",
+            "OI_GMAIL_SCRIPT_URL": "",
+            "OI_GMAIL_SCRIPT_SECRET": "",
         }, clear=False):
             self.assertIsNone(app_server.email_api_configuration())
 
-    def test_email_api_configuration_uses_resend_credentials(self):
+    def test_gmail_script_configuration_requires_https_and_strong_secret(self):
         with patch.dict(os.environ, {
-            "OI_EMAIL_API_KEY": "test-api-key",
-            "OI_EMAIL_FROM": "no-reply@example.org",
-            "OI_EMAIL_FROM_NAME": "Olympiad Intelligence",
+            "OI_GMAIL_SCRIPT_URL": "https://script.google.com/macros/s/deployment-id/exec",
+            "OI_GMAIL_SCRIPT_SECRET": "x" * 43,
         }, clear=False):
             config = app_server.email_api_configuration()
-        self.assertEqual(config["api_key"], "test-api-key")
-        self.assertEqual(config["sender"], "no-reply@example.org")
-        self.assertEqual(config["sender_name"], "Olympiad Intelligence")
+        self.assertEqual(
+            config["endpoint"],
+            "https://script.google.com/macros/s/deployment-id/exec",
+        )
+        self.assertEqual(config["secret"], "x" * 43)
 
-    def test_account_email_uses_resend_https_api(self):
+        with patch.dict(os.environ, {
+            "OI_GMAIL_SCRIPT_URL": "http://script.google.com/macros/s/deployment-id/exec",
+            "OI_GMAIL_SCRIPT_SECRET": "x" * 43,
+        }, clear=False):
+            self.assertIsNone(app_server.email_api_configuration())
+
+        with patch.dict(os.environ, {
+            "OI_GMAIL_SCRIPT_URL": "https://example.org/macros/s/deployment-id/exec",
+            "OI_GMAIL_SCRIPT_SECRET": "x" * 43,
+        }, clear=False):
+            self.assertIsNone(app_server.email_api_configuration())
+
+    def test_account_email_posts_to_gmail_apps_script_over_https(self):
         response = MagicMock()
         response.__enter__.return_value.status = 200
-        response.__enter__.return_value.read.return_value = b'{"id":"email_test_123"}'
+        response.__enter__.return_value.read.return_value = b'{"ok":true}'
+        secret = "test-secret-" + ("x" * 40)
         with patch.dict(os.environ, {
-            "OI_EMAIL_API_KEY": "test-api-key",
-            "OI_EMAIL_FROM": "no-reply@example.org",
-            "OI_EMAIL_FROM_NAME": "Olympiad Intelligence",
+            "OI_GMAIL_SCRIPT_URL": "https://script.google.com/macros/s/deployment-id/exec",
+            "OI_GMAIL_SCRIPT_SECRET": secret,
             "OI_PUBLIC_URL": "https://olympiad-intelligence.vercel.app",
         }, clear=False), patch.object(app_server, "urlopen", return_value=response) as send:
             app_server.send_account_email(
@@ -118,13 +131,19 @@ class TestAccountSecurity(unittest.TestCase):
             )
 
         request = send.call_args.args[0]
-        self.assertEqual(request.full_url, "https://api.resend.com/emails")
+        self.assertEqual(
+            request.full_url,
+            "https://script.google.com/macros/s/deployment-id/exec",
+        )
         self.assertEqual(request.method, "POST")
-        self.assertEqual(request.get_header("Authorization"), "Bearer test-api-key")
         payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["to"], ["student@example.net"])
-        self.assertIn("no-reply@example.org", payload["from"])
-        self.assertIn("https://olympiad-intelligence.vercel.app/?verify=sample-token", payload["text"])
+        self.assertEqual(payload["secret"], secret)
+        self.assertEqual(payload["to"], "student@example.net")
+        self.assertIn(
+            "https://olympiad-intelligence.vercel.app/?verify=sample-token",
+            payload["text"],
+        )
+        self.assertIn("Verify email", payload["html"])
 
 
 if __name__ == "__main__":
