@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import PublicLanding from "./PublicLanding";
+import { useLanguage } from "./i18n";
 
 type AuthMode = "login" | "signup" | "reset";
 type VerificationState = "loading" | "success" | "error" | null;
@@ -22,6 +23,7 @@ async function verifyEmail(token: string) {
 }
 
 export default function App() {
+  const { t } = useLanguage();
   const search = new URLSearchParams(window.location.search);
   const verificationToken = search.get("verify");
   const resetToken = search.get("reset") || undefined;
@@ -56,7 +58,7 @@ export default function App() {
     () => verificationToken ? "loading" : null,
   );
   const [verificationMessage, setVerificationMessage] = useState(
-    "Checking your verification link…",
+    t("Checking your verification link…"),
   );
 
   useEffect(() => {
@@ -103,15 +105,15 @@ export default function App() {
           <span className="oi-public-section-kicker">OLYMPIAD INTELLIGENCE</span>
           <h1>
             {verificationState === "loading"
-              ? "Verifying your email"
+              ? t("Verifying your email")
               : verificationState === "success"
-                ? "Email verified"
-                : "Verification link unavailable"}
+                ? t("Email verified")
+                : t("Verification link unavailable")}
           </h1>
-          <p>{verificationMessage}</p>
+          <p>{t(verificationMessage)}</p>
           {verificationState !== "loading" && (
             <button className="oi-public-primary" type="button" onClick={clearLinkAndContinue}>
-              {verificationState === "success" ? "Continue to your account" : "Go to sign in"}
+              {verificationState === "success" ? t("Continue to your account") : t("Go to sign in")}
               <span>↗</span>
             </button>
           )}
