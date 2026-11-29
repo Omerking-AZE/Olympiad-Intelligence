@@ -6,7 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, patch
 
 # Isolate this test module's API/database import from any developer database.
 _TEST_DATA = tempfile.TemporaryDirectory(prefix="oi-auth-tests-")
@@ -104,7 +104,7 @@ class TestAccountSecurity(unittest.TestCase):
         self.assertEqual(config["sender_name"], "Olympiad Intelligence")
 
     def test_account_email_uses_resend_https_api(self):
-        response = Mock()
+        response = MagicMock()
         response.__enter__.return_value.status = 200
         response.__enter__.return_value.read.return_value = b'{"id":"email_test_123"}'
         with patch.dict(os.environ, {
