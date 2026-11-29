@@ -313,7 +313,7 @@
 .oi-language-trigger:hover{color:#fff}
 .oi-language-chevron{display:inline-block;color:#778196;font-size:17px;font-weight:500;line-height:1;transform:translateY(-2px)}
 .oi-language-menu{
-  position:absolute;top:calc(100% + 8px);right:0;z-index:100;min-width:194px;padding:7px;
+  position:absolute;top:100%;right:0;z-index:100;min-width:194px;padding:7px;margin-top:0;
   border:1px solid rgba(179,199,235,.17);border-radius:14px;
   background:rgba(14,21,37,.98);box-shadow:0 18px 55px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04);
   opacity:0;visibility:hidden;pointer-events:none;transform:translateY(7px);
