@@ -502,14 +502,14 @@ function ProblemDialog({ problem, onClose, onRecorded }: {
   return <div className="oi-dialog-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
     <section className="oi-problem-dialog-new" role="dialog" aria-modal="true" aria-labelledby="oi-dialog-title">
       <header><div><span className="oi-eyebrow">{t("PROBLEM")} · {problem.problem_id}</span><h2 id="oi-dialog-title">{problem.title}</h2><p>{[problem.competition,problem.country,problem.domain].filter(Boolean).join(" · ")}</p></div><button type="button" onClick={onClose} aria-label={t("Close")}>×</button></header>
-      <div className="oi-dialog-tags"><span>{problem.domain}</span><span>{problem.problem_type}</span><span>{t("Difficulty estimate")} {Math.round(problem.difficulty_score)}</span></div>
+      <div className="oi-dialog-tags"><span>{t(problem.domain)}</span><span>{t(problem.problem_type)}</span><span>{t("Difficulty estimate")} {Math.round(problem.difficulty_score)}</span></div>
       {problem.translation_status==="pending" && <div className="oi-translation-notice"><strong>{t("English translation pending")}</strong><span>{t("This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.".replace("{language}", problem.display_language))}</span></div>}
       {problem.is_machine_translated && <div className="oi-translation-notice"><strong>{t("Machine translation · review recommended")}</strong><span>{t("Mathematical wording should be checked against the original source.")}</span></div>}
       <div className="oi-problem-statement"><ProblemText text={problem.problem_text || t("The source does not provide a text statement for this record.")}/></div>
       {problem.images.length>0 && <div className="oi-problem-images">{problem.images.map(src=><img src={src} alt={t("Problem figure")} key={src} loading="lazy"/>)}</div>}
       {problem.final_answer && <div className="oi-answer-area"><button className="oi-secondary-cta" type="button" onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?t("Hide extracted answer"):t("Reveal extracted answer")}</button>{showAnswer&&<p>{problem.final_answer}</p>}</div>}
       <footer><div className="oi-source-meta"><span>{t("SOURCE")}</span><strong>{problem.source||"MathNet"}</strong><small>{problem.booklet_source||problem.source_booklet||t("Dataset source")}</small></div>
-        <div className="oi-record-actions">{error&&<span className="oi-inline-error">{error}</span>}{problem.last_result?<span className="oi-recorded-label">Recorded: {problem.last_result}</span>:<><button type="button" className="oi-secondary-cta" disabled={busy} onClick={()=>record("attempted")}>{t("Attempted")}</button><button type="button" className="oi-primary-cta compact" disabled={busy} onClick={()=>record("solved")}>{busy?t("Saving…"):t("Solved ✓")}</button></>}</div></footer>
+        <div className="oi-record-actions">{error&&<span className="oi-inline-error">{error}</span>}{problem.last_result?<span className="oi-recorded-label">{t("Recorded: ")}{t(problem.last_result === "solved" ? "Solved" : "Attempted")}</span>:<><button type="button" className="oi-secondary-cta" disabled={busy} onClick={()=>record("attempted")}>{t("Attempted")}</button><button type="button" className="oi-primary-cta compact" disabled={busy} onClick={()=>record("solved")}>{busy?t("Saving…"):t("Solved ✓")}</button></>}</div></footer>
     </section>
   </div>;
 }
@@ -562,7 +562,7 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
     {error&&<div className="oi-inline-error">{t(error)}</div>}
     {!loading&&items.length===0&&<div className="oi-empty-bank"><span>∑</span><strong>{total===0?t("No unseen problems match yet."):t("No problems found.")}</strong><p>{t("Try another search or remove the domain filter. Your recorded problems remain in your profile history.")}</p></div>}
     <div className="oi-bank-grid">{items.map((problem,index)=><article key={problem.problem_id} className="oi-bank-card">
-      <div className="oi-bank-card-top"><span>{problem.domain}</span><b>{Math.round(problem.difficulty_score)}</b></div><div className="oi-bank-index">PROBLEM {String(index+1).padStart(3,"0")}</div>
+      <div className="oi-bank-card-top"><span>{t(problem.domain)}</span><b>{Math.round(problem.difficulty_score)}</b></div><div className="oi-bank-index">{t("PROBLEM")} {String(index+1).padStart(3,"0")}</div>
       <h3>{problem.title}</h3><p>{[problem.competition,problem.country].filter(Boolean).join(" · ")||t("MathNet problem")}</p>
       <div className="oi-bank-card-bottom"><span className={problem.translation_status==="pending"?"is-pending":""}>{problem.translation_status==="pending"?t("Translate · ")+(problem.language||t("unknown")):problem.is_machine_translated?t("Translated · review"):t("English")}</span><button type="button" onClick={()=>setSelected(problem)}>{t("Open problem")} <span>↗</span></button></div>
     </article>)}</div>
