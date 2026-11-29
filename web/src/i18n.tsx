@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type LanguageCode = "en" | "es" | "tr" | "az" | "zh" | "ru" | "fr" | "de";
