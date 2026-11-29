@@ -109,8 +109,12 @@ function AuthScreen({
   initialMode,
   resetToken,
   onExit,
+  theme,
+  onToggleTheme,
 }: {
   onAuthenticated: (user: User) => void;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
   initialMode: "login" | "signup" | "reset";
   resetToken?: string;
   onExit?: () => void;
