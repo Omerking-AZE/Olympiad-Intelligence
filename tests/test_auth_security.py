@@ -48,7 +48,7 @@ class TestAccountSecurity(unittest.TestCase):
     def test_old_accounts_remain_verified_after_migration(self):
         with connect() as db:
             user = db.execute(
-                "SELECT email_verified, session_version FROM users WHERE email=?",
+                "SELECT email_verified, session_version, google_sub FROM users WHERE email=?",
                 ("existing@example.com",),
             ).fetchone()
         self.assertEqual(user["email_verified"], 1)
@@ -266,13 +266,14 @@ class TestAccountSecurity(unittest.TestCase):
                 "email_verified": True,
                 "name": "Different Owner",
             })
-        with self.assertRaises(ValueError):
-            app_server.resolve_google_account({
-                "sub": "google-sub-unique",
-                "email": "another-google-owner@gmail.com",
-                "email_verified": True,
-                "name": "Different Email",
-            })
+        same_google_user = app_server.resolve_google_account({
+            "sub": "google-sub-unique",
+            "email": "updated-google-owner@gmail.com",
+            "email_verified": True,
+            "name": "First Owner",
+        })
+        self.assertEqual(same_google_user["id"], first["id"])
+        self.assertEqual(same_google_user["email"], "updated-google-owner@gmail.com")
         self.assertGreater(first["id"], 0)
 
     def test_google_client_id_configuration_is_optional(self):
