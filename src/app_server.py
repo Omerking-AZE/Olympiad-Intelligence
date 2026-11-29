@@ -86,7 +86,7 @@ def email_api_configuration():
     """Return the Resend HTTPS API configuration, or None until fully configured."""
     api_key = os.getenv("OI_EMAIL_API_KEY", "").strip()
     sender = os.getenv("OI_EMAIL_FROM", "").strip()
-    if not api_key or not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", sender):
+    if not api_key or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", sender):
         return None
     return {
         "api_key": api_key,
@@ -168,8 +168,8 @@ def send_account_email(recipient, display_name, purpose, token):
   </div>
 </body></html>"""
     text_content = (
-        f"Hello {display_name or 'there'},\\n\\n{intro}\\n\\n{link}\\n\\n{lifetime}\\n"
-        "If you did not request this, you can ignore this message.\\n\\n"
+        f"Hello {display_name or 'there'},\n\n{intro}\n\n{link}\n\n{lifetime}\n"
+        "If you did not request this, you can ignore this message.\n\n"
         "Olympiad Intelligence"
     )
     payload = {
