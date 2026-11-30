@@ -1,386 +1,456 @@
 # Olympiad Intelligence
 
-**Olympiad Intelligence** is a research project focused on understanding, analyzing, and modeling the difficulty of mathematical olympiad problems using data science and machine learning.
+**A data-informed mathematics olympiad practice platform and research project.**
 
-The project combines mathematical problem metadata, solution structure, reasoning patterns, and mathematical domains to build a data-driven framework for olympiad problem analysis.
+Olympiad Intelligence combines a mathematical problem bank, private student workspaces, skill tracking, difficulty research, and adaptive practice recommendations. It is designed to help students explore olympiad problems, reflect on their mathematical strengths, and make their preparation more structured.
 
-**Status:** 🟢 Active Research Project — methodology, features, datasets, and models are continuously being developed and evaluated.
+<p align="left">
+  <a href="https://olympiad-intelligence.vercel.app/en"><strong>Open the live website →</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Omerking-AZE/Olympiad-Intelligence/issues">Report an issue</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Omerking-AZE/Olympiad-Intelligence/discussions">Discussions</a>
+</p>
 
----
+[![Python CI](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/python-ci.yml/badge.svg?branch=main)](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/python-ci.yml)
+[![Web CI](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/web-ci.yml/badge.svg?branch=main)](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/web-ci.yml)
 
-## Table of Contents
-
-- [Research Goals](#research-goals)
-- [Dataset](#dataset)
-- [Data Processing Pipeline](#data-processing-pipeline)
-- [Solution Feature Extraction](#solution-feature-extraction)
-- [Difficulty Engine](#difficulty-engine)
-- [Mathematical Domains](#mathematical-domains)
-- [Problem Types](#problem-types)
-- [Repository Structure](#repository-structure)
-- [Getting Started](#getting-started)
-- [Current Research Stage](#current-research-stage)
-- [Future Development](#future-development)
-- [Research Philosophy](#research-philosophy)
-- [Contributing](#contributing)
-- [License](#license)
+> **Project status — 30 November 2026:** The public website and the main account-based practice workflow are live. Research models, localization coverage, and some account-management features are still evolving. Difficulty estimates and skill ratings are experimental learning indicators, not official olympiad results.
 
 ---
 
-## Research Goals
+## Live website
 
-The main goals of Olympiad Intelligence are to:
+The site supports eight interface languages. Language choice is saved in the browser and reflected in the URL.
 
-- Analyze structural characteristics of olympiad problems
-- Extract meaningful features from mathematical solutions
-- Develop a data-driven difficulty scoring system
-- Study relationships between mathematical domains and difficulty
-- Investigate reasoning, proof, calculation, and case-analysis patterns
-- Build a foundation for future machine-learning models for olympiad mathematics
-- Explore problem similarity and recommendation systems
-
-## Dataset
-
-The current research pipeline uses the **MathNet** dataset.
-
-MathNet contains **27,817 mathematical olympiad problems** from countries and competitions around the world. For the current development stage, the project uses a **1,000-problem working sample**.
-
-The dataset includes:
-
-| Field | Description |
+| Language | Direct link |
 |---|---|
-| Problem statements | Full text of each olympiad problem |
-| Solutions | Reference solutions, where available |
-| Countries | Country of origin of the competition |
-| Competitions | Name of the competition/olympiad |
-| Mathematical topics | Fine-grained topic tags |
-| Mathematical domains | Broader domain classification |
-| Problem types | Proof, answer, MCQ, etc. |
-| Languages | Original language of the problem |
-| Final answers | When available |
-| Proof requirements | Whether a formal proof is required |
+| English | [olympiad-intelligence.vercel.app/en](https://olympiad-intelligence.vercel.app/en) |
+| Español | [olympiad-intelligence.vercel.app/es](https://olympiad-intelligence.vercel.app/es) |
+| Türkçe | [olympiad-intelligence.vercel.app/tr](https://olympiad-intelligence.vercel.app/tr) |
+| Azərbaycanca | [olympiad-intelligence.vercel.app/az](https://olympiad-intelligence.vercel.app/az) |
+| 中文 | [olympiad-intelligence.vercel.app/zh](https://olympiad-intelligence.vercel.app/zh) |
+| Русский | [olympiad-intelligence.vercel.app/ru](https://olympiad-intelligence.vercel.app/ru) |
+| Français | [olympiad-intelligence.vercel.app/fr](https://olympiad-intelligence.vercel.app/fr) |
+| Deutsch | [olympiad-intelligence.vercel.app/de](https://olympiad-intelligence.vercel.app/de) |
 
-See [`data/README.md`](data/README.md) for details on how the raw and processed data are organized.
+The root URL uses English on a first visit. After a visitor chooses a language, the preference is saved and restored on later visits. Locale-prefixed URLs can also be opened directly, refreshed, and navigated with the browser Back/Forward buttons.
 
-## Data Processing Pipeline
+---
 
-```
-MathNet Dataset
-      │
-      ▼
-Dataset Conversion
-      │
-      ▼
-Problem Feature Engineering
-      │
-      ▼
-Solution Feature Extraction
-      │
-      ▼
-Solution Feature Analysis
-      │
-      ▼
-Difficulty Signal Engineering
-      │
-      ▼
-Difficulty Engine
-      │
-      ▼
-Machine Learning Research
-```
+## What is implemented
 
-## Solution Feature Extraction
+The following features are present in the current application.
 
-The project extracts structural characteristics from mathematical solutions. Current solution features include:
-
-- `solution_length`
-- `solution_words`
-- `solution_paragraphs`
-- `equation_count`
-- `reasoning_indicators`
-- `proof_indicators`
-- `case_analysis`
-- `calculation_indicators`
-- `solution_major_steps`
-- `equation_density`
-- `reasoning_density`
-- `proof_density`
-- `log_solution_length`
-- `log_equation_count`
-
-**Solution coverage** (1,000-problem sample):
-
-| Metric | Value |
+| Area | Implemented functionality |
 |---|---|
-| Problems with available solutions | 884 |
-| Problems without available solutions | 116 |
-| Solution availability | 88.4% |
+| Public website | Home, Platform, How it works, FAQ, About, Founder, Privacy Policy, Terms of Service, and Contact sections |
+| Localization | English, Spanish, Turkish, Azerbaijani, Chinese, Russian, French, and German; locale-prefixed URLs and saved language preference |
+| Authentication | Email/password sign-up and sign-in, email verification, resend verification, forgot-password and password-reset flows |
+| Account security | One-use verification/reset links, 10-minute link expiry, salted PBKDF2-HMAC-SHA-256 password hashes, and signed HTTP-only sessions |
+| Private workspace | Account-specific overview, skill matrix, recorded practice history, and player card |
+| Problem bank | Search and filters, problem details, source-language labels, translation status, and extracted-answer display when available |
+| Practice tracking | Mark a problem as solved or attempted; the same problem cannot be recorded repeatedly for the same account |
+| Skill ratings | Personal ratings across eight mathematical skill areas, updated from recorded practice and problem difficulty |
+| Recommendations | Personalized problem ordering using skill priority and difficulty fit; the current recommender is rule-based |
+| Player card | Downloadable PNG card generated from the signed-in student's profile |
+| Problem feedback | Submit reports about problem metadata for review |
+| Operations | Vercel-hosted frontend, Render API, Turso database support, and Gmail delivery through a Google Apps Script HTTPS relay |
 
-## Difficulty Engine
+### The eight skill areas
 
-The current difficulty engine combines multiple structural and mathematical signals rather than relying on a single feature. The engine considers:
-
-- Solution length
-- Equation usage
-- Reasoning patterns
-- Proof structure
-- Case analysis
-- Major solution steps
-- Problem type
-- Mathematical domain
-
-The engine produces `difficulty_score`, `difficulty`, and `difficulty_label`.
-
-> These labels are generated by the project's current research methodology and are **not official olympiad difficulty ratings**.
-
-**Current difficulty labels:**
-
-| Label | Description |
-|---|---|
-| Easy | Lower estimated structural complexity |
-| Medium | Moderate estimated structural complexity |
-| Hard | Higher estimated structural complexity |
-| Very Hard | Very high estimated structural complexity |
-
-**Current difficulty distribution (1,000-problem sample):**
-
-| Difficulty | Problems |
-|---|---|
-| Easy | 284 |
-| Medium | 357 |
-| Hard | 239 |
-| Very Hard | 120 |
-
-**Difficulty score statistics:**
-
-| Statistic | Value |
-|---|---|
-| Mean | 53.43 |
-| Median | 52.22 |
-| Minimum | 20.57 |
-| Maximum | 98.34 |
-
-## Mathematical Domains
-
-The current working dataset contains problems from several mathematical domains, including:
-
-- Geometry
 - Algebra
-- Discrete Mathematics
-- Number Theory
-- Statistics
-- Precalculus
-- Calculus
-- Math Word Problems
+- Geometry
+- Number theory
+- Discrete mathematics
+- Proof
+- Reasoning
+- Calculation
+- Case analysis
 
-Some problems belong to multiple domains.
+### What the ratings mean
 
-## Problem Types
+Ratings are personal practice estimates derived from recorded attempts and the current project methodology. They are not official contest ratings, exam grades, or a public ranking of students. A new account starts from a neutral baseline; ratings become more informative as practice data accumulates.
 
-The dataset currently includes:
+### Problem language and translation
 
-- Proof and answer
-- Proof only
-- Final answer only
-- Multiple choice (MCQ)
+Original problem statements are preserved. Where an English machine translation exists, it is stored separately and identified as machine-translated so that students can check mathematical wording against the source. Some records may still be awaiting translation. A translation should not be treated as an authoritative replacement for the original statement.
 
-## Repository Structure
+---
 
-```
+## Current completion status
+
+This section distinguishes what is already implemented from work that remains.
+
+### Completed
+
+- [x] Public website published at [olympiad-intelligence.vercel.app](https://olympiad-intelligence.vercel.app/).
+- [x] Responsive public landing page with platform overview, FAQ, About, Founder, contact, privacy, and terms sections.
+- [x] Eight-language selector with circular SVG flags and a refined dropdown.
+- [x] Locale-prefixed routes, saved language preference, and browser navigation support.
+- [x] Private email/password accounts with email verification.
+- [x] Password recovery and verification links with 10-minute expiry.
+- [x] Session restoration after a page refresh.
+- [x] Per-account skill ratings and practice history.
+- [x] Searchable MathNet problem bank and problem-detail view.
+- [x] Solved/attempted recording with duplicate-attempt protection.
+- [x] Personalized problem recommendations.
+- [x] PNG player-card export.
+- [x] Production frontend/API/database integration and automated Python/Web CI workflows.
+
+### Remaining and planned
+
+| Priority | Task | Current situation |
+|---|---|---|
+| High | Complete localization review | Core interface supports eight languages, but long-form legal text (Privacy Policy and Terms) is still in English. Review remaining strings and machine translations with fluent readers. |
+| High | Self-service account deletion | Users can contact the project owner to request account deletion; an in-app deletion flow and confirmation process still need to be implemented. |
+| Medium | Google sign-in | Backend and frontend code are present, but the Google sign-in UI is intentionally disabled. Enable it only after the Google client and domain/consent configuration are ready. See [production setup](docs/PRODUCTION_SETUP.md#4-add-google-sign-in-free). |
+| Medium | Browser-level testing | CI currently checks Python syntax/tests and the TypeScript build/lint. Add end-to-end tests for registration, verification, login, password recovery, locale routing, and the private workspace. |
+| Medium | Difficulty-model evaluation | Improve validation against human difficulty assessments, analyze prediction errors, and document model limitations. Current estimates remain experimental. |
+| Medium | Recommendation evaluation | The current ranking is rule-based. Compare it with alternative ranking methods and evaluate whether recommendations are useful to students. |
+| Medium | Data quality and translation review | Continue checking competition metadata, problem matching, source attribution, original statements, figures, and machine-generated translations. |
+| Before broad public launch | Legal and policy review | Review the Privacy Policy and Terms for the countries in which the service will be offered, especially because the intended audience includes students and may include minors. |
+| Before open-source release | Choose a repository license | No root-level LICENSE file is currently present. Select a license only after reviewing the project's own code and third-party dataset/content rights. |
+| Operational | Always-on API hosting | The API may sleep on a free hosting tier. The first request after an idle period can therefore be delayed; decide whether always-on hosting is needed as usage grows. |
+
+Google sign-in is deliberately off for now. With the free shared `vercel.app` address, Google's Testing mode is suitable for a small test group but is not the same as a fully verified public sign-in rollout. The production guide documents the current limitation and activation steps.
+
+---
+
+## Research and data
+
+### MathNet
+
+The application imports the MathNet v0 training split from [ShadenA/MathNet](https://huggingface.co/datasets/ShadenA/MathNet). The production API health endpoint reported **27,817 problems** on 30 November 2026.
+
+The repository also contains research datasets and reports generated from a smaller working sample. Do not confuse those sample-based research results with the full problem bank used by the application.
+
+The data pipeline preserves source metadata such as country, competition, language, topics, booklet/source information, solutions when available, final answers, and problem images.
+
+### Research pipeline
+
+The research code explores measurable characteristics of olympiad questions and solutions, including:
+
+- Problem metadata, domains, and problem types
+- Solution length and structure
+- Equation usage and equation density
+- Proof and reasoning indicators
+- Case analysis and major solution steps
+- Difficulty signals and model evaluation
+- Problem similarity and domain-based recommendations
+
+The difficulty engine combines multiple signals and produces an estimated score/label. These estimates are experimental and should not be interpreted as official olympiad difficulty classifications.
+
+### Data pipeline diagram
+
+~~~text
+MathNet source data
+        |
+        v
+Dataset inspection and conversion
+        |
+        v
+Problem feature engineering
+        |
+        v
+Solution feature extraction
+        |
+        v
+Feature and data-quality analysis
+        |
+        v
+Difficulty signal engineering
+        |
+        v
+Difficulty models and evaluation
+        |
+        v
+Similarity and recommendation research
+~~~
+
+### Data documentation
+
+- [Data overview](data/README.md)
+- [Data dictionary](docs/data_dictionary.md)
+- [Data schema](docs/data_schema.md)
+- [Mathematical taxonomy](docs/taxonomy.md)
+- [Production setup](docs/PRODUCTION_SETUP.md)
+
+### Attribution and data rights
+
+The project uses MathNet v0, by Shaden Alshammari and collaborators (ICLR 2026). See the [MathNet project](https://mathnet.mit.edu) and [Hugging Face dataset card](https://huggingface.co/datasets/ShadenA/MathNet) for the paper and dataset terms.
+
+Dataset-level licensing does not automatically override rights claimed by an originating country, contest, or booklet publisher. Keep source, country, competition, and booklet metadata attached to records, and check the applicable rights before redistributing problem statements, solutions, or images.
+
+---
+
+## Technology and architecture
+
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Frontend | React, TypeScript, Vite | Public website and private student workspace |
+| Styling | CSS | Responsive interface and visual components |
+| Mathematical rendering | KaTeX | Mathematical notation |
+| Backend | Python | Authentication, problem bank, profiles, attempts, and API |
+| Local persistence | SQLite | Local development database |
+| Hosted persistence | Turso / libSQL | Production database when configured |
+| Frontend hosting | Vercel | Static web app and API path rewrites |
+| API hosting | Render | Python application API |
+| Account email | Google Apps Script and Gmail | Verification and password-reset messages |
+| CI | GitHub Actions | Python tests, web build, and lint |
+
+The frontend sends API requests to same-origin `/api/*` paths. Vercel rewrites those requests to the Render API service. The API uses Turso when `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are configured; otherwise it uses a local SQLite database.
+
+---
+
+## Repository structure
+
+~~~text
 Olympiad-Intelligence/
-│
+├── .github/
+│   └── workflows/
+│       ├── python-ci.yml
+│       └── web-ci.yml
 ├── data/
-│   ├── raw/                          # Original, unmodified MathNet data
-│   ├── processed/                    # Converted / feature-engineered datasets
-│   └── README.md                     # Data documentation
-│
+│   ├── feedback/
+│   ├── metadata/
+│   └── processed/
+├── docs/
+│   ├── PRODUCTION_SETUP.md
+│   ├── data_dictionary.md
+│   ├── data_schema.md
+│   └── taxonomy.md
+├── google_apps_script/
+│   ├── Code.gs
+│   └── appsscript.json
+├── reports/
 ├── src/
-│   ├── inspect_mathnet.py            # Initial dataset inspection
-│   ├── convert_mathnet.py            # Converts raw MathNet data into a working format
-│   ├── feature_engineering.py        # Problem-level feature engineering
-│   ├── extract_solution_features.py  # Extracts structural solution features
-│   ├── analyze_solution_features.py  # Analyzes extracted solution features
-│   └── ...
-│
-├── docs/                             # Additional documentation
-├── reports/                          # Generated research reports / analyses
-├── README.md
+│   ├── app_server.py
+│   ├── platform_store.py
+│   ├── import_mathnet_full.py
+│   ├── difficulty_engine.py
+│   ├── adaptive_recommendations.py
+│   ├── student_rating.py
+│   ├── student_profile.py
+│   ├── extract_solution_features.py
+│   ├── analyze_solution_features.py
+│   ├── translate_mathnet.py
+│   └── similarity/
+├── tests/
+│   ├── test_auth_security.py
+│   └── test_smoke.py
+├── web/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── App.tsx
+│   │   ├── AuthApp.tsx
+│   │   ├── PublicLanding.tsx
+│   │   ├── i18n.tsx
+│   │   └── main.tsx
+│   ├── package.json
+│   └── vercel.json
 ├── requirements.txt
-└── .gitignore
-```
+├── requirements-translation.txt
+└── README.md
+~~~
 
-## Getting Started
+Local databases, downloaded images, environment files, and generated runtime data should remain outside version control.
+
+---
+
+## Run locally
 
 ### Requirements
 
-- Python 3.9+
-- Dependencies listed in [`requirements.txt`](requirements.txt)
+- Python 3.10 or newer (the CI workflow currently tests with Python 3.13)
+- Node.js 22 (used by Web CI)
+- npm
+- Internet access for the first MathNet dataset import
 
-### Installation
+### 1. Clone the repository
 
-```bash
+~~~bash
 git clone https://github.com/Omerking-AZE/Olympiad-Intelligence.git
 cd Olympiad-Intelligence
-pip install -r requirements.txt
-```
+~~~
 
-### Running the pipeline
-
-```bash
-# 1. Inspect the raw MathNet dataset
-python src/inspect_mathnet.py
-
-# 2. Convert MathNet data into the project's working format
-python src/convert_mathnet.py
-
-# 3. Engineer problem-level features
-python src/feature_engineering.py
-
-# 4. Extract structural solution features
-python src/extract_solution_features.py
-
-# 5. Analyze extracted solution features
-python src/analyze_solution_features.py
-```
-
-> Adjust script arguments/paths as needed for your local data location — see [`data/README.md`](data/README.md).
-
-## Current Research Stage
-
-The project has currently completed:
-
-- Initial project structure
-- Mathematical taxonomy
-- Initial dataset pipeline
-- Problem feature engineering
-- Baseline difficulty modeling
-- MathNet dataset integration
-- MathNet dataset conversion
-- Solution feature extraction
-- Solution feature analysis
-- Difficulty signal engineering
-- Initial multi-signal difficulty engine
-
-## Future Development
-
-Planned research directions include:
-
-- Expanding the dataset beyond the current 1,000-problem sample
-- Improving difficulty estimation
-- Training machine-learning models
-- Comparing different model architectures
-- Evaluating predictions against human difficulty assessments
-- Developing mathematical-topic embeddings
-- Building problem similarity systems
-- Building recommendation systems
-- Studying reasoning patterns associated with higher difficulty
-- Developing an interactive olympiad problem analysis system
-
-## Research Philosophy
-
-Olympiad Intelligence is intended as a **research project**, rather than simply a collection of solved problems.
-
-The long-term objective is to investigate whether mathematical problem difficulty can be modeled through measurable structural and reasoning characteristics — while preserving the complexity and diversity of olympiad mathematics.
-
-## Contributing
-
-This is an active, evolving research project. Issues, discussions, and pull requests are welcome — please open an issue before submitting significant changes so the direction can be discussed first.
-
-## License
-
-_Add your chosen license here (e.g. MIT, Apache 2.0) and include a `LICENSE` file at the repository root._
-
-## Author
-
-Maintained by [Omar Gadirli](https://github.com/Omerking-AZE).
-
----
-
-## Local personalized web application
-
-The web app now supports individual student accounts, private practice history, per-account skill ratings, a searchable MathNet problem bank, and downloadable player cards.
-
-### 1. Install dependencies
-
-From the repository root:
+### 2. Install Python dependencies
 
 ~~~bash
 python -m venv .venv
-# Windows:
+
+# Windows
 .venv\Scripts\activate
-# macOS / Linux:
+
+# macOS / Linux
 source .venv/bin/activate
 
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-cd web
-npm install
 ~~~
 
-### 2. Import the complete MathNet v0 dataset
+### 3. Import the full MathNet problem bank
 
-Open a terminal in the repository root:
+Run this once from the repository root. It downloads the MathNet train split, imports problem records, and extracts available figures into the local data directory.
 
 ~~~bash
 python src/import_mathnet_full.py
 ~~~
 
-This downloads the complete ShadenA/MathNet train split and imports its 27,817 problems, source metadata, and available figures into a local SQLite database. The database and image cache are local runtime data and are not committed to Git.
+The importer creates/updates the local database. If Turso environment variables are set, the application store uses Turso instead of local SQLite.
 
-If you already imported the dataset before the language-detection update, run this one-time repair from the repository root:
+If a database was imported before the language-detection update and still has missing/compound language labels, run:
 
 ~~~bash
 python src/detect_mathnet_languages.py
 ~~~
 
-It detects missing or compound language labels from the problem text. Low-confidence records remain marked Unknown rather than being assigned a guessed language.
+### 4. Start the API
 
-### 3. Translate non-English records
+In the first terminal, from the repository root:
 
-The original text is retained. English source records are used directly; other source languages are marked for translation. Install the optional translation dependencies:
+~~~bash
+python src/app_server.py
+~~~
+
+By default, the API listens at `http://127.0.0.1:8000`.
+
+### 5. Start the frontend
+
+In a second terminal:
+
+~~~bash
+cd web
+npm ci
+npm run dev
+~~~
+
+Open the local Vite URL shown in the terminal (normally [http://localhost:5173](http://localhost:5173)). Vite proxies `/api/*` to the local Python API at `http://127.0.0.1:8000` by default.
+
+### Optional: translate non-English MathNet records
+
+The original problem and solution text is preserved. English display text is stored separately. To run the local machine-translation pipeline:
 
 ~~~bash
 pip install -r requirements-translation.txt
 python src/translate_mathnet.py
 ~~~
 
-The translation script uses the multilingual M2M100 model and stores English display text separately from the original. Translations are machine-generated and flagged for human review; check mathematical wording, notation, and figures before treating a translation as authoritative. Unsupported language codes are reported at the end of the run.
+This optional pipeline uses PyTorch, Transformers, SentencePiece, and the configured multilingual model. Model downloads can be large. Machine-translated mathematical text should be checked against the original before relying on it.
 
-### 4. Start the local app
+### Useful commands
 
-Open two terminals in the repository root.
-
-Terminal 1 — API and SQLite:
+From the repository root:
 
 ~~~bash
-python src/app_server.py
+# Inspect source data
+python src/inspect_mathnet.py
+
+# Convert the research working dataset
+python src/convert_mathnet.py
+
+# Engineer problem-level features
+python src/feature_engineering.py
+
+# Extract and analyze solution features
+python src/extract_solution_features.py
+python src/analyze_solution_features.py
+
+# Run Python tests
+python -m unittest discover -s tests -v
 ~~~
 
-Terminal 2 — web interface:
+Some research scripts expect source exports in the local raw-data directory. See [data/README.md](data/README.md) before running the research pipeline.
 
-~~~bash
-cd web
-npm run dev
-~~~
+---
 
-Open the local Vite URL shown in the terminal (normally http://localhost:5173).
+## Production configuration
 
-### Local account behavior
+The live application uses separate frontend and API hosting.
 
-- Sign-up and sign-in use an HTTP-only, signed session cookie and salted PBKDF2 password hashes.
-- New accounts require email verification; password recovery uses one-use, time-limited email links.
-- Existing accounts are retained as verified during the account-security database migration.
-- Email delivery must be configured through the Google Apps Script HTTPS relay environment variables before new sign-ups can work.
-- Each account has its own skill ratings and practice history in SQLite.
-- Each account receives a distinct deterministic problem order and an unseen-problem queue.
-- A problem can be rated once per account to prevent repeated submissions from inflating a rating.
-- Ratings are personal practice estimates, not official olympiad scores or a global ranking.
-- Student cards can be downloaded as standalone SVG files.
+- **Vercel:** serves the React/Vite frontend from the `web/` directory.
+- **Render:** runs the Python API.
+- **Turso:** stores hosted user accounts, practice records, and problem data.
+- **Google Apps Script/Gmail:** sends account-verification and password-reset emails through a private HTTPS relay.
 
-### Important deployment note
+The production API uses environment variables for database access, session signing, allowed frontend origins, email delivery, and secure cookies. Configure these only in the hosting provider's environment settings; never commit their values.
 
-This server uses a production database when Turso is configured. Email verification and password recovery use a Google Apps Script HTTPS relay, allowing a Gmail sender without buying a custom domain. Deploy the script, then configure its URL and shared secret on the API host before new registrations can be enabled. Follow [docs/PRODUCTION_SETUP.md](docs/PRODUCTION_SETUP.md) for the exact setup, secure-cookie setting, always-on hosting considerations, and legal launch checklist. Keep HTTPS enabled and maintain database backups. Do not commit SQLite databases, image caches, generated security keys, passwords, or .env files.
+Common backend settings include:
 
-### MathNet attribution and data rights
+- `TURSO_DATABASE_URL`
+- `TURSO_AUTH_TOKEN`
+- `OI_SESSION_SECRET`
+- `OI_ALLOWED_ORIGINS`
+- `OI_GMAIL_SCRIPT_URL`
+- `OI_GMAIL_SCRIPT_SECRET`
+- `OI_PUBLIC_URL`
+- `OI_COOKIE_SECURE`
 
-Dataset: MathNet v0, by Shaden Alshammari et al., ICLR 2026. Cite the accompanying paper: alshammari2026mathnet (https://mathnet.mit.edu). The Hugging Face dataset card describes a CC BY 4.0 license for records without a separate rights claim; where a country or contest organization asserts copyright, that copyright takes precedence. Keep the problem's country, competition, and booklet_source metadata attached to its record and respect any explicit rights claimed by the originating national team.
+The public frontend does not need private database credentials or the email relay secret. See [docs/PRODUCTION_SETUP.md](docs/PRODUCTION_SETUP.md) for the complete Gmail relay, Render environment, security, Google sign-in, and launch setup.
 
+**Hosting note:** a free API hosting tier may sleep after inactivity. The public landing page can still load, but the first API request after an idle period may take longer.
+
+---
+
+## Account and data security
+
+- New email/password accounts remain unverified until the one-use email link is opened.
+- Verification and password-reset links expire after 10 minutes.
+- Passwords are stored as salted PBKDF2-HMAC-SHA-256 hashes, not plain text.
+- Account tokens are stored as hashes.
+- Sessions use a signed HTTP-only cookie.
+- A password reset invalidates sessions created with the previous password.
+- Verification and reset email requests are rate-limited.
+- Student profiles and practice histories are private to the signed-in account.
+- Do not commit database files, image caches, passwords, API tokens, shared secrets, or environment files.
+
+For account deletion or privacy requests, use the contact details on the live website. An in-app self-service deletion flow is still on the roadmap.
+
+---
+
+## CI and quality checks
+
+GitHub Actions currently runs:
+
+**Python CI**
+- Install Python dependencies
+- Compile Python source and tests
+- Run the unittest suite, including authentication-security and smoke tests
+
+**Web CI**
+- Install locked npm dependencies
+- Run the TypeScript project build and Vite production build
+- Run ESLint
+
+These workflows check code quality and basic behavior; they do not replace end-to-end browser tests of the complete deployed service.
+
+---
+
+## Contributing
+
+This is an actively developed educational and research project. Bug reports, suggestions, and pull requests are welcome.
+
+Before making a substantial change:
+
+1. Open an issue describing the problem or proposed feature.
+2. Explain the intended behavior and any relevant research or data implications.
+3. Keep original problem text and source attribution intact.
+4. Avoid committing private data, credentials, generated databases, or large runtime files.
+5. Include or update tests and documentation where appropriate.
+
+---
+
+## License
+
+There is currently no root-level `LICENSE` file in this repository. A repository license has not yet been selected. Until one is added, do not assume that the project's code or third-party problem content is available for unrestricted reuse. MathNet and contest/booklet materials remain subject to their own licenses and rights.
+
+---
+
+## Author
+
+Created and maintained by [Omar Gadirli](https://github.com/Omerking-AZE).
+
+- Website: [olympiad-intelligence.vercel.app](https://olympiad-intelligence.vercel.app/en)
+- GitHub: [Omerking-AZE](https://github.com/Omerking-AZE)
+- Contact: [olympiad.intelligence@gmail.com](mailto:olympiad.intelligence@gmail.com)
