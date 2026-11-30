@@ -357,3 +357,21 @@
   .oi-public-brand-mark{width:36px;height:36px}
   .oi-language-trigger{font-size:11px}
 }
+
+
+/* Crisp language control: a slim, optical chevron and real vector flags. */
+.oi-language-trigger{gap:6px;font-weight:550}
+.oi-language-chevron{
+  width:11px;height:11px;display:block;flex:none;color:#8994a8;
+  transition:transform .18s ease
+}
+.oi-language-chevron path{
+  fill:none;stroke:currentColor;stroke-width:1.35;
+  stroke-linecap:round;stroke-linejoin:round
+}
+.oi-language-switcher.is-open .oi-language-chevron{transform:rotate(180deg)}
+.oi-language-flag{
+  background:transparent;
+  font-size:0;
+}
+.oi-language-flag svg{display:block;width:100%;height:100%}
