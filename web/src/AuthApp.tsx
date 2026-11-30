@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
+import { VisitorMap } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
-type User = { id: number; email: string; display_name: string };
+type User = { id: number; email: string; display_name: string; is_admin?: boolean };
 type Problem = {
   problem_id: string; title: string; competition?: string | null; country?: string | null;
   language?: string | null; domain: string; problem_type: string; problem_text: string;
@@ -13,7 +14,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean };
-type Tab = "overview" | "practice" | "card";
+type Tab = "overview" | "practice" | "card" | "visitors";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -585,7 +586,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
     return()=>{active=false;};
   },[]);
   async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");onExit?.();}
-  function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
+  function authenticated(next:User){setUser(next);void api<{is_admin?:boolean}>("/api/me").then(session=>setUser({...next,is_admin:!!session.is_admin})).catch(()=>{});void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name,t]);
   
   if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
@@ -596,6 +597,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
         <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">{t("My card")}</button>
+         {user.is_admin&&<button className={tab==="visitors"?"active":""} onClick={()=>setTab("visitors")} type="button">{t("Visitor map")}</button>}
       </nav>
       <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div><LanguageSwitcher closeDelayMs={350} /><button type="button" onClick={logout}>{t("Log out ↗")}</button></div>
     </header>
@@ -618,6 +620,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
+       {tab==="visitors"&&user.is_admin&&<VisitorMap/>}
       {error&&<div className="oi-inline-error">{t(error)}</div>}
     </div>
     <footer className="oi-platform-footer"><strong>OLYMPIAD INTELLIGENCE</strong><span>{t("Personal practice · Mathematical thinking · Progress over time")}</span><span>{user.email}</span></footer>
