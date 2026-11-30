@@ -543,7 +543,16 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
+function languageFromPath(pathname: string): LanguageCode | null {
+  const firstSegment = pathname.split("/").filter(Boolean)[0];
+  return LANGUAGES.find((item) => item.code === firstSegment)?.code ?? null;
+}
+
 function readSavedLanguage(): LanguageCode {
+  // An explicit locale in the URL always wins over the stored preference.
+  const pathLanguage = languageFromPath(window.location.pathname);
+  if (pathLanguage) return pathLanguage;
+
   try {
     const saved = localStorage.getItem("oi-language");
     if (saved && LANGUAGES.some((language) => language.code === saved)) {
@@ -555,21 +564,46 @@ function readSavedLanguage(): LanguageCode {
   return "en";
 }
 
+function syncLanguagePath(language: LanguageCode) {
+  const url = new URL(window.location.href);
+  const segments = url.pathname.split("/").filter(Boolean);
+  const hasTrailingSlash = url.pathname.length > 1 && url.pathname.endsWith("/");
+  const firstSegment = segments[0];
+
+  if (LANGUAGES.some((item) => item.code === firstSegment)) {
+    segments[0] = language;
+  } else {
+    segments.unshift(language);
+  }
+
+  const nextPath = `/${segments.join("/")}${hasTrailingSlash ? "/" : ""}`;
+  if (url.pathname !== nextPath) {
+    // Replace rather than push: changing language should not create extra history entries.
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${nextPath}${url.search}${url.hash}`,
+    );
+  }
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<LanguageCode>(readSavedLanguage);
 
   const setLanguage = (next: LanguageCode) => {
     setLanguageState(next);
-    try {
-      localStorage.setItem("oi-language", next);
-    } catch {
-      // The selection still applies for the current page session.
-    }
   };
 
   useEffect(() => {
     const selected = LANGUAGES.find((item) => item.code === language);
     document.documentElement.lang = selected?.htmlLang || "en";
+    syncLanguagePath(language);
+
+    try {
+      localStorage.setItem("oi-language", language);
+    } catch {
+      // The selection still applies for the current page session.
+    }
   }, [language]);
 
   const value = useMemo<LanguageContextValue>(() => ({
@@ -691,8 +725,12 @@ export function LanguageSwitcher() {
   return (
     <div
       className={"oi-language-switcher" + (open ? " is-open" : "")}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") setOpen(true);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "touch") setOpen(false);
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
       }}
@@ -702,7 +740,15 @@ export function LanguageSwitcher() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onFocus={() => setOpen(true)}
+        onClick={() => {
+          // Touch devices need tap-to-open; mouse users get the menu on hover.
+          if (window.matchMedia("(hover: none)").matches) {
+            setOpen((value) => !value);
+          } else {
+            setOpen(true);
+          }
+        }}
       >
         <span>{current.label}</span>
         <svg className="oi-language-chevron" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
@@ -716,9 +762,11 @@ export function LanguageSwitcher() {
             type="button"
             role="menuitem"
             key={item.code}
-            onClick={() => {
+            onClick={(event) => {
               setLanguage(item.code);
               setOpen(false);
+              // Remove retained focus so the menu stays closed after a selection.
+              event.currentTarget.blur();
             }}
           >
             <LanguageFlag code={item.code} />
