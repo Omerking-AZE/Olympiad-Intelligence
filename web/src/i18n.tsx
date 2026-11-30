@@ -774,7 +774,9 @@ export function LanguageSwitcher({ closeDelayMs = 0 }: { closeDelayMs?: number }
     }, closeDelayMs);
   };
 
-  useEffect(() => () => cancelScheduledClose(), []);
+  useEffect(() => () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+  }, []);
 
   return (
     <div
