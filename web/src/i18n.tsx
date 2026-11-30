@@ -543,10 +543,20 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
-function readSavedLanguage(): LanguageCode {
+function languageFromPath(pathname: string): LanguageCode | null {
+  const segment = pathname.split("/").filter(Boolean)[0];
+  return LANGUAGES.some((item) => item.code === segment)
+    ? segment as LanguageCode
+    : null;
+}
+
+function readInitialLanguage(): LanguageCode {
+  const pathLanguage = languageFromPath(window.location.pathname);
+  if (pathLanguage) return pathLanguage;
+
   try {
     const saved = localStorage.getItem("oi-language");
-    if (saved && LANGUAGES.some((language) => language.code === saved)) {
+    if (saved && LANGUAGES.some((item) => item.code === saved)) {
       return saved as LanguageCode;
     }
   } catch {
@@ -555,8 +565,18 @@ function readSavedLanguage(): LanguageCode {
   return "en";
 }
 
+function languagePath(pathname: string, language: LanguageCode): string {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length && LANGUAGES.some((item) => item.code === segments[0])) {
+    segments[0] = language;
+  } else {
+    segments.unshift(language);
+  }
+  return "/" + segments.join("/");
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<LanguageCode>(readSavedLanguage);
+  const [language, setLanguageState] = useState<LanguageCode>(readInitialLanguage);
 
   const setLanguage = (next: LanguageCode) => {
     setLanguageState(next);
@@ -565,12 +585,58 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       // The selection still applies for the current page session.
     }
+
+    const nextPath = languagePath(window.location.pathname, next);
+    window.history.pushState({}, "", nextPath + window.location.search + window.location.hash);
   };
 
   useEffect(() => {
+    // Keep the language visible in the URL, including the default English locale.
+    const currentPathLanguage = languageFromPath(window.location.pathname);
+    if (currentPathLanguage !== language) {
+      window.history.replaceState(
+        {},
+        "",
+        languagePath(window.location.pathname, language) + window.location.search + window.location.hash,
+      );
+    }
+
     const selected = LANGUAGES.find((item) => item.code === language);
     document.documentElement.lang = selected?.htmlLang || "en";
+    const localizedTitles: Record<LanguageCode, string> = {
+      en: "Olympiad Intelligence | Think deeper. Go further.",
+      es: "Olympiad Intelligence | Piensa más a fondo. Llega más lejos.",
+      tr: "Olympiad Intelligence | Daha derin düşün. Daha ileri git.",
+      az: "Olympiad Intelligence | Daha dərindən düşün. Daha irəli get.",
+      zh: "Olympiad Intelligence | 深入思考，走得更远。",
+      ru: "Olympiad Intelligence | Думай глубже. Достигай большего.",
+      fr: "Olympiad Intelligence | Réfléchissez plus loin. Allez plus loin.",
+      de: "Olympiad Intelligence | Denke tiefer. Gehe weiter.",
+    };
+    document.title = localizedTitles[language];
+
+    try {
+      localStorage.setItem("oi-language", language);
+    } catch {
+      // URL remains the durable language source when storage is unavailable.
+    }
   }, [language]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const fromPath = languageFromPath(window.location.pathname);
+      if (fromPath) {
+        setLanguageState(fromPath);
+        try {
+          localStorage.setItem("oi-language", fromPath);
+        } catch {
+          // Ignore unavailable storage.
+        }
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   const value = useMemo<LanguageContextValue>(() => ({
     language,
@@ -693,6 +759,7 @@ export function LanguageSwitcher() {
       className={"oi-language-switcher" + (open ? " is-open" : "")}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
       }}
