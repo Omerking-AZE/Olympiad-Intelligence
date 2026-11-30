@@ -41,6 +41,39 @@ ALLOWED_ORIGINS = {
     ).split(",")
     if item.strip()
 }
+VISITOR_LOCATION_CONSENT_VERSION = "approx-location-v1"
+VISITOR_LOCATION_RETENTION_SECONDS = 30 * 24 * 60 * 60
+
+
+def admin_email_allowlist():
+    """Return the explicitly configured admin account email addresses."""
+    return {
+        item.strip().lower()
+        for item in os.getenv("OI_ADMIN_EMAILS", "").split(",")
+        if item.strip()
+    }
+
+
+def is_admin_email(email):
+    normalized = str(email or "").strip().lower()
+    return bool(normalized and normalized in admin_email_allowlist())
+
+
+def visitor_share_id_hash(share_id):
+    return hashlib.sha256(str(share_id).encode("utf-8")).hexdigest()
+
+
+def normalize_visitor_coordinates(latitude, longitude):
+    """Validate coordinates and reduce them to an approximate ~10 km grid."""
+    if isinstance(latitude, bool) or not isinstance(latitude, (int, float)):
+        raise ValueError("Latitude must be a number.")
+    if isinstance(longitude, bool) or not isinstance(longitude, (int, float)):
+        raise ValueError("Longitude must be a number.")
+    if not math.isfinite(latitude) or not math.isfinite(longitude):
+        raise ValueError("Coordinates must be finite numbers.")
+    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        raise ValueError("Coordinates are outside valid geographic ranges.")
+    return round(float(latitude), 1), round(float(longitude), 1)
 
 
 def now_iso():
@@ -555,6 +588,11 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return None
         return user_id
 
+    def user_is_admin(self, user_id):
+        with connect() as db:
+            user = db.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()
+        return bool(user and is_admin_email(user["email"]))
+
     def origin_allowed(self):
         origin = self.headers.get("Origin", "").rstrip("/")
         return not origin or origin in ALLOWED_ORIGINS
@@ -610,6 +648,41 @@ class PlatformHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/admin/visitor-locations":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            if not self.user_is_admin(user_id):
+                self.send_json(403, {"ok": False, "error": "Administrator access is required."})
+                return
+            now = int(time.time())
+            with connect() as db:
+                db.execute("DELETE FROM visitor_locations WHERE expires_at <= ?", (now,))
+                rows = db.execute(
+                    """
+                    SELECT id, latitude, longitude, shared_at
+                    FROM visitor_locations
+                    ORDER BY shared_at DESC
+                    LIMIT 500
+                    """
+                ).fetchall()
+            locations = [
+                {
+                    "id": int(row["id"]),
+                    "latitude": float(row["latitude"]),
+                    "longitude": float(row["longitude"]),
+                    "shared_at": row["shared_at"],
+                }
+                for row in rows
+            ]
+            self.send_json(200, {
+                "locations": locations,
+                "count": len(locations),
+                "retention_days": 30,
+                "precision": "approximate_10km",
+            })
+            return
+
         user_id = self.require_user()
         if user_id is None:
             return
@@ -623,7 +696,12 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if not user:
                 self.send_json(401, {"ok": False, "error": "Session expired."})
             else:
-                self.send_json(200, {"id": user["id"], "email": user["email"], "display_name": user["display_name"]})
+                self.send_json(200, {
+                    "id": user["id"],
+                    "email": user["email"],
+                    "display_name": user["display_name"],
+                    "is_admin": is_admin_email(user["email"]),
+                })
             return
 
         if path == "/api/profile":
@@ -734,6 +812,81 @@ class PlatformHandler(BaseHTTPRequestHandler):
             payload = self.read_body()
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/visitor-locations":
+            share_id = str(payload.get("share_id", "")).strip().lower()
+            if not re.fullmatch(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                share_id,
+            ):
+                self.send_json(400, {"ok": False, "error": "Invalid sharing token."})
+                return
+            if payload.get("consent_version") != VISITOR_LOCATION_CONSENT_VERSION:
+                self.send_json(400, {"ok": False, "error": "Please review the location-sharing notice and try again."})
+                return
+            try:
+                latitude, longitude = normalize_visitor_coordinates(
+                    payload.get("latitude"),
+                    payload.get("longitude"),
+                )
+            except ValueError as error:
+                self.send_json(400, {"ok": False, "error": str(error)})
+                return
+
+            now = int(time.time())
+            with connect() as db:
+                db.execute("DELETE FROM visitor_locations WHERE expires_at <= ?", (now,))
+                db.execute(
+                    """
+                    INSERT INTO visitor_locations(
+                        share_id_hash, latitude, longitude, shared_at, expires_at
+                    ) VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(share_id_hash) DO UPDATE SET
+                        latitude=excluded.latitude,
+                        longitude=excluded.longitude,
+                        shared_at=excluded.shared_at,
+                        expires_at=excluded.expires_at
+                    """,
+                    (
+                        visitor_share_id_hash(share_id),
+                        latitude,
+                        longitude,
+                        now_iso(),
+                        now + VISITOR_LOCATION_RETENTION_SECONDS,
+                    ),
+                )
+                db.execute(
+                    """
+                    DELETE FROM visitor_locations
+                    WHERE id NOT IN (
+                        SELECT id FROM visitor_locations
+                        ORDER BY shared_at DESC, id DESC
+                        LIMIT 500
+                    )
+                    """
+                )
+            self.send_json(201, {
+                "ok": True,
+                "retention_days": 30,
+                "precision": "approximate_10km",
+            })
+            return
+
+        if path == "/api/visitor-locations/delete":
+            share_id = str(payload.get("share_id", "")).strip().lower()
+            if not re.fullmatch(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                share_id,
+            ):
+                self.send_json(400, {"ok": False, "error": "Invalid sharing token."})
+                return
+            with connect() as db:
+                db.execute(
+                    "DELETE FROM visitor_locations WHERE share_id_hash=?",
+                    (visitor_share_id_hash(share_id),),
+                )
+            self.send_json(200, {"ok": True})
             return
 
         if path == "/api/auth/google":
