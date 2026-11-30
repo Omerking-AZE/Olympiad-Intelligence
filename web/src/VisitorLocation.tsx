@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./VisitorLocation.css";
 
 type SharedLocation = {
@@ -43,6 +43,7 @@ declare global {
 }
 
 const SHARE_ID_KEY = "oi_approx_location_share_id";
+const AUTO_PROMPT_SKIP_KEY = "oi_approx_location_auto_prompt_skipped";
 const CONSENT_VERSION = "approx-location-v1";
 const LEAFLET_CSS =
   "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css";
@@ -115,12 +116,18 @@ export function LocationShareCard() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  function shareApproximateLocation() {
+  const shareApproximateLocation = useCallback(() => {
     setError("");
     setMessage("");
     if (!("geolocation" in navigator)) {
       setError("This browser does not support location sharing.");
       return;
+    }
+
+    try {
+      window.localStorage.removeItem(AUTO_PROMPT_SKIP_KEY);
+    } catch {
+      // The location can still be shared, but the browser may ask again next visit.
     }
 
     setBusy(true);
@@ -165,7 +172,12 @@ export function LocationShareCard() {
       (reason) => {
         setBusy(false);
         if (reason.code === reason.PERMISSION_DENIED) {
-          setError("Location permission was not granted. Nothing was shared.");
+          try {
+            window.localStorage.setItem(AUTO_PROMPT_SKIP_KEY, "1");
+          } catch {
+            // The browser itself remembers a denied permission.
+          }
+          setError("Location access is blocked in your browser settings. Nothing was shared. You can allow it in the site permissions and try again.");
         } else if (reason.code === reason.TIMEOUT) {
           setError("The location request timed out. You can try again.");
         } else {
@@ -174,7 +186,62 @@ export function LocationShareCard() {
       },
       { enableHighAccuracy: false, maximumAge: 300000, timeout: 15000 },
     );
-  }
+  }, [shareId]);
+
+  // Ask for the browser's native permission as the homepage opens, once per browser.
+  // The browser still controls the prompt and no coordinates are sent unless permission is granted.
+  useEffect(() => {
+    if (shareId) return;
+
+    let skipPrompt = false;
+    try {
+      skipPrompt = window.localStorage.getItem(AUTO_PROMPT_SKIP_KEY) === "1";
+    } catch {
+      // Continue with the browser-managed permission flow if storage is unavailable.
+    }
+    if (skipPrompt) return;
+
+    let active = true;
+    const requestLocation = () => {
+      if (active) shareApproximateLocation();
+    };
+
+    if (!("geolocation" in navigator)) {
+      void Promise.resolve().then(() => {
+        if (active) setError("This browser does not support location sharing.");
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (navigator.permissions?.query) {
+      void navigator.permissions
+        .query({ name: "geolocation" })
+        .then((permission) => {
+          if (!active) return;
+          if (permission.state === "denied") {
+            try {
+              window.localStorage.setItem(AUTO_PROMPT_SKIP_KEY, "1");
+            } catch {
+              // The denied state is also remembered by the browser.
+            }
+            setError("Location access is blocked in your browser settings. You can enable it there and use the share button below.");
+            return;
+          }
+          requestLocation();
+        })
+        .catch(requestLocation);
+    } else {
+      // Defer one microtask so React StrictMode's development cleanup can cancel
+      // its first effect setup before the browser permission request is started.
+      void Promise.resolve().then(requestLocation);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [shareId, shareApproximateLocation]);
 
   async function removeSharedLocation() {
     if (!shareId) return;
@@ -191,6 +258,7 @@ export function LocationShareCard() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Your shared location could not be removed.");
       window.localStorage.removeItem(SHARE_ID_KEY);
+      window.localStorage.setItem(AUTO_PROMPT_SKIP_KEY, "1");
       setShareId("");
       setMessage("Your shared location has been removed.");
     } catch (reason) {
@@ -208,14 +276,14 @@ export function LocationShareCard() {
         <h2 id="oi-location-share-title">Share your approximate area</h2>
         <p>
           Help us see where the Olympiad Intelligence community is visiting from.
-          Sharing is optional and happens only after you press the button and approve
-          your browser's location prompt.
+          The first time you open this page, your browser will ask whether to share
+          an approximate area. Nothing is sent unless you choose Allow in that browser prompt.
         </p>
         <p className="oi-location-share-notice">
           Your coordinates are rounded to a roughly 10 km area before leaving your
-          device, shown only to the site administrator, and automatically deleted
-          after 30 days. This is a one-time share, not live tracking. Do not share
-          if you are uncomfortable with this.
+          device and shown only to the site administrator. They expire after 30 days
+          and are removed from storage the next time the location service is accessed.
+          This is a one-time share, not live tracking. You can remove your saved point at any time.
         </p>
         <div className="oi-location-share-actions">
           <button type="button" onClick={shareApproximateLocation} disabled={busy}>
