@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./VisitorLocation.css";
 
 type SharedLocation = {
@@ -43,7 +43,8 @@ declare global {
 }
 
 const SHARE_ID_KEY = "oi_approx_location_share_id";
-const AUTO_PROMPT_SKIP_KEY = "oi_approx_location_auto_prompt_skipped";
+const CONSENT_KEY = "oi_location_share_consent";
+const DECLINED_VISITS_KEY = "oi_location_share_declined_visits";
 const CONSENT_VERSION = "approx-location-v1";
 const LEAFLET_CSS =
   "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css";
@@ -55,6 +56,25 @@ function readShareId(): string {
     return window.localStorage.getItem(SHARE_ID_KEY) || "";
   } catch {
     return "";
+  }
+}
+
+function shouldShowLocationPrompt(): boolean {
+  try {
+    const choice = window.localStorage.getItem(CONSENT_KEY);
+    if (choice === "yes" || readShareId()) return false;
+    if (choice !== "no") return true;
+
+    const visits = Number(window.localStorage.getItem(DECLINED_VISITS_KEY) || "0") + 1;
+    if (visits >= 3) {
+      window.localStorage.setItem(DECLINED_VISITS_KEY, "0");
+      return true;
+    }
+
+    window.localStorage.setItem(DECLINED_VISITS_KEY, String(visits));
+    return false;
+  } catch {
+    return true;
   }
 }
 
@@ -111,37 +131,56 @@ async function loadLeaflet(): Promise<void> {
 }
 
 export function LocationShareCard() {
-  const [shareId, setShareId] = useState(readShareId);
+  const [isOpen, setIsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const checkedOnMount = useRef(false);
 
-  const shareApproximateLocation = useCallback(() => {
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active || checkedOnMount.current) return;
+      checkedOnMount.current = true;
+      setIsOpen(shouldShowLocationPrompt());
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function declineLocationShare() {
+    try {
+      window.localStorage.setItem(CONSENT_KEY, "no");
+      window.localStorage.setItem(DECLINED_VISITS_KEY, "0");
+    } catch {
+      // The dialog can still be dismissed when browser storage is unavailable.
+    }
+    setIsOpen(false);
+  }
+
+  function shareApproximateLocation() {
+    if (busy) return;
     setError("");
-    setMessage("");
+
     if (!("geolocation" in navigator)) {
       setError("This browser does not support location sharing.");
       return;
-    }
-
-    try {
-      window.localStorage.removeItem(AUTO_PROMPT_SKIP_KEY);
-    } catch {
-      // The location can still be shared, but the browser may ask again next visit.
     }
 
     setBusy(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
         void (async () => {
+          const existingId = readShareId();
+          const id = existingId || createShareId();
           try {
-            const id = shareId || createShareId();
             try {
               // Keep the removal token on this device before creating a server record.
               window.localStorage.setItem(SHARE_ID_KEY, id);
             } catch {
-              throw new Error("Enable local storage in this browser so you can remove a shared location later.");
+              throw new Error("Enable local storage in this browser so your location choice can be remembered.");
             }
+
             // Round in the browser before sending: exact GPS coordinates never leave the device.
             const latitude = Math.round(position.coords.latitude * 10) / 10;
             const longitude = Math.round(position.coords.longitude * 10) / 10;
@@ -160,9 +199,18 @@ export function LocationShareCard() {
             if (!response.ok) {
               throw new Error(payload.error || "Your location could not be saved.");
             }
-            setShareId(id);
-            setMessage("Your approximate area was shared. You can remove it at any time.");
+
+            window.localStorage.setItem(CONSENT_KEY, "yes");
+            window.localStorage.removeItem(DECLINED_VISITS_KEY);
+            setIsOpen(false);
           } catch (reason) {
+            if (!existingId) {
+              try {
+                window.localStorage.removeItem(SHARE_ID_KEY);
+              } catch {
+                // Leave the original error visible if storage is unavailable.
+              }
+            }
             setError(reason instanceof Error ? reason.message : "Your location could not be saved.");
           } finally {
             setBusy(false);
@@ -172,139 +220,63 @@ export function LocationShareCard() {
       (reason) => {
         setBusy(false);
         if (reason.code === reason.PERMISSION_DENIED) {
-          try {
-            window.localStorage.setItem(AUTO_PROMPT_SKIP_KEY, "1");
-          } catch {
-            // The browser itself remembers a denied permission.
-          }
-          setError("Location access is blocked in your browser settings. Nothing was shared. You can allow it in the site permissions and try again.");
+          setError("Location access is blocked in your browser settings. Nothing was shared. Allow location for this site, then try again.");
         } else if (reason.code === reason.TIMEOUT) {
           setError("The location request timed out. You can try again.");
         } else {
-          setError("Your approximate location is unavailable right now.");
+          setError("Your approximate location is unavailable right now. You can try again.");
         }
       },
       { enableHighAccuracy: false, maximumAge: 300000, timeout: 15000 },
     );
-  }, [shareId]);
-
-  // Ask for the browser's native permission as the homepage opens, once per browser.
-  // The browser still controls the prompt and no coordinates are sent unless permission is granted.
-  useEffect(() => {
-    if (shareId) return;
-
-    let skipPrompt = false;
-    try {
-      skipPrompt = window.localStorage.getItem(AUTO_PROMPT_SKIP_KEY) === "1";
-    } catch {
-      // Continue with the browser-managed permission flow if storage is unavailable.
-    }
-    if (skipPrompt) return;
-
-    let active = true;
-    const requestLocation = () => {
-      if (active) shareApproximateLocation();
-    };
-
-    if (!("geolocation" in navigator)) {
-      void Promise.resolve().then(() => {
-        if (active) setError("This browser does not support location sharing.");
-      });
-      return () => {
-        active = false;
-      };
-    }
-
-    if (navigator.permissions?.query) {
-      void navigator.permissions
-        .query({ name: "geolocation" })
-        .then((permission) => {
-          if (!active) return;
-          if (permission.state === "denied") {
-            try {
-              window.localStorage.setItem(AUTO_PROMPT_SKIP_KEY, "1");
-            } catch {
-              // The denied state is also remembered by the browser.
-            }
-            setError("Location access is blocked in your browser settings. You can enable it there and use the share button below.");
-            return;
-          }
-          requestLocation();
-        })
-        .catch(requestLocation);
-    } else {
-      // Defer one microtask so React StrictMode's development cleanup can cancel
-      // its first effect setup before the browser permission request is started.
-      void Promise.resolve().then(requestLocation);
-    }
-
-    return () => {
-      active = false;
-    };
-  }, [shareId, shareApproximateLocation]);
-
-  async function removeSharedLocation() {
-    if (!shareId) return;
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch("/api/visitor-locations/delete", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ share_id: shareId }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Your shared location could not be removed.");
-      window.localStorage.removeItem(SHARE_ID_KEY);
-      window.localStorage.setItem(AUTO_PROMPT_SKIP_KEY, "1");
-      setShareId("");
-      setMessage("Your shared location has been removed.");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Your shared location could not be removed.");
-    } finally {
-      setBusy(false);
-    }
   }
 
+  if (!isOpen) return null;
+
   return (
-    <section className="oi-location-share" aria-labelledby="oi-location-share-title">
-      <div className="oi-location-share-icon" aria-hidden="true">⌖</div>
-      <div className="oi-location-share-copy">
-        <span className="oi-public-section-kicker">OPTIONAL COMMUNITY FEATURE</span>
-        <h2 id="oi-location-share-title">Share your approximate area</h2>
-        <p>
-          Help us see where the Olympiad Intelligence community is visiting from.
-          The first time you open this page, your browser will ask whether to share
-          an approximate area. Nothing is sent unless you choose Allow in that browser prompt.
-        </p>
-        <p className="oi-location-share-notice">
-          Your coordinates are rounded to a roughly 10 km area before leaving your
-          device and shown only to the site administrator. They expire after 30 days
-          and are removed from storage the next time the location service is accessed.
-          This is a one-time share, not live tracking. You can remove your saved point at any time.
-        </p>
-        <div className="oi-location-share-actions">
-          <button type="button" onClick={shareApproximateLocation} disabled={busy}>
-            {busy ? "Please wait…" : shareId ? "Update my shared area" : "Share approximate location"}
-            <span aria-hidden="true">↗</span>
-          </button>
-          {shareId && (
-            <button
-              type="button"
-              className="oi-location-remove"
-              onClick={() => void removeSharedLocation()}
-              disabled={busy}
-            >
-              Remove my location
-            </button>
-          )}
+    <div className="oi-location-dialog-backdrop">
+      <section
+        className="oi-location-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="oi-location-dialog-title"
+        aria-describedby="oi-location-dialog-description"
+      >
+        <div className="oi-location-compass" aria-hidden="true">
+          <svg viewBox="0 0 64 64" focusable="false">
+            <circle cx="32" cy="32" r="24" />
+            <circle cx="32" cy="32" r="18" />
+            <path d="M32 3v8M32 53v8M3 32h8M53 32h8" />
+            <path d="m32 12 3.4 16.6L32 32l-3.4-3.4L32 12Z" />
+            <path d="m32 52-3.4-16.6L32 32l3.4 3.4L32 52Z" />
+            <circle cx="32" cy="32" r="2.5" />
+          </svg>
         </div>
-        {message && <p className="oi-location-feedback" role="status">{message}</p>}
-        {error && <p className="oi-location-error" role="alert">{error}</p>}
-      </div>
-    </section>
+        <span className="oi-location-dialog-kicker">OPTIONAL COMMUNITY FEATURE</span>
+        <h2 id="oi-location-dialog-title">Share your approximate area?</h2>
+        <p id="oi-location-dialog-description" className="oi-location-dialog-copy">
+          Help us understand where the Olympiad Intelligence community is visiting from.
+          Sharing is completely optional.
+        </p>
+        <div className="oi-location-dialog-privacy">
+          Your location is rounded to a roughly 10 km area before it leaves your device,
+          visible only to the site administrator, and automatically expires after 30 days.
+          This is a one-time share, not live tracking.
+        </div>
+        {error && <p className="oi-location-dialog-error" role="alert">{error}</p>}
+        <div className="oi-location-dialog-actions">
+          <button type="button" onClick={shareApproximateLocation} disabled={busy}>
+            {busy ? "Requesting permission…" : "Yes, share my area"}
+          </button>
+          <button type="button" className="oi-location-dialog-decline" onClick={declineLocationShare} disabled={busy}>
+            No, thanks
+          </button>
+        </div>
+        <p className="oi-location-dialog-footnote">
+          Nothing is sent unless you approve the location request in your browser.
+        </p>
+      </section>
+    </div>
   );
 }
 
