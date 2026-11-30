@@ -575,12 +575,29 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
 export default function AuthApp({ initialMode = "signup", resetToken, onExit }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void }) {
   const { t } = useLanguage();
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
-  const [tab,setTab]=useState<Tab>("overview");const [error,setError]=useState("");
+  const [tab,setTab]=useState<Tab>(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    return requested === "overview" || requested === "practice" || requested === "card" || requested === "visitors"
+      ? requested
+      : "overview";
+  });
+  const [error,setError]=useState("");
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (tab === "overview") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  }, [tab]);
+
+  useEffect(() => {
+    if (user && !user.is_admin && tab === "visitors") setTab("overview");
+  }, [user, tab]);
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
   useEffect(()=>{
     let active=true;
-    api<{id:number;email:string;display_name:string}>("/api/me").then(async session=>{
-      if(!active)return;setUser({id:session.id,email:session.email,display_name:session.display_name});
+    api<{id:number;email:string;display_name:string;is_admin?:boolean}>("/api/me").then(async session=>{
+      if(!active)return;setUser({id:session.id,email:session.email,display_name:session.display_name,is_admin:!!session.is_admin});
       try { const loaded=await api<StudentIntelligence>("/api/profile");if(active)setProfile(loaded); } catch(reason) { if(active)setError(reason instanceof Error?reason.message:"Profile unavailable."); }
     }).catch(()=>{ /* No active session: leave the sign-in form available. */ });
     return()=>{active=false;};
