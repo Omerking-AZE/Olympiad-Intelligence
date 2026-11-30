@@ -3,15 +3,15 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 
 export type LanguageCode = "en" | "es" | "tr" | "az" | "zh" | "ru" | "fr" | "de";
 
-export const LANGUAGES: { code: LanguageCode; label: string; flag: string; htmlLang: string }[] = [
-  { code: "en", label: "English", flag: "🇬🇧", htmlLang: "en" },
-  { code: "es", label: "Español", flag: "🇪🇸", htmlLang: "es" },
-  { code: "tr", label: "Türkçe", flag: "🇹🇷", htmlLang: "tr" },
-  { code: "az", label: "Azərbaycanca", flag: "🇦🇿", htmlLang: "az" },
-  { code: "zh", label: "中文", flag: "🇨🇳", htmlLang: "zh-CN" },
-  { code: "ru", label: "Русский", flag: "🇷🇺", htmlLang: "ru" },
-  { code: "fr", label: "Français", flag: "🇫🇷", htmlLang: "fr" },
-  { code: "de", label: "Deutsch", flag: "🇩🇪", htmlLang: "de" },
+export const LANGUAGES: { code: LanguageCode; label: string; htmlLang: string }[] = [
+  { code: "en", label: "English", htmlLang: "en" },
+  { code: "es", label: "Español", htmlLang: "es" },
+  { code: "tr", label: "Türkçe", htmlLang: "tr" },
+  { code: "az", label: "Azərbaycanca", htmlLang: "az" },
+  { code: "zh", label: "中文", htmlLang: "zh-CN" },
+  { code: "ru", label: "Русский", htmlLang: "ru" },
+  { code: "fr", label: "Français", htmlLang: "fr" },
+  { code: "de", label: "Deutsch", htmlLang: "de" },
 ];
 
 type Dictionary = Record<string, string>;
@@ -587,6 +587,102 @@ export function useLanguage() {
   return value;
 }
 
+function LanguageFlag({ code }: { code: LanguageCode }) {
+  let artwork;
+
+  switch (code) {
+    case "en":
+      artwork = (
+        <>
+          <rect width="36" height="36" fill="#17356d" />
+          <path d="M0 0 36 36M36 0 0 36" stroke="#fff" strokeWidth="8" />
+          <path d="M0 0 36 36M36 0 0 36" stroke="#c9273b" strokeWidth="3.6" />
+          <path d="M18 0V36M0 18H36" stroke="#fff" strokeWidth="12" />
+          <path d="M18 0V36M0 18H36" stroke="#c9273b" strokeWidth="6" />
+        </>
+      );
+      break;
+    case "es":
+      artwork = (
+        <>
+          <rect width="36" height="36" fill="#aa151b" />
+          <rect y="9" width="36" height="18" fill="#f1bf00" />
+          <rect x="9" y="14" width="4" height="7" rx="0.8" fill="#aa151b" opacity=".8" />
+        </>
+      );
+      break;
+    case "tr":
+      artwork = (
+        <>
+          <rect width="36" height="36" fill="#e30a17" />
+          <circle cx="14.5" cy="18" r="8.5" fill="#fff" />
+          <circle cx="18" cy="16" r="7" fill="#e30a17" />
+          <path d="m25 11.8 1.8 4.2 4.6.3-3.5 2.9 1.1 4.4-4-2.4-4 2.4 1.1-4.4-3.5-2.9 4.6-.3Z" fill="#fff" />
+        </>
+      );
+      break;
+    case "az":
+      artwork = (
+        <>
+          <rect width="36" height="12" fill="#00b5e2" />
+          <rect y="12" width="36" height="12" fill="#ed2939" />
+          <rect y="24" width="36" height="12" fill="#3f9c35" />
+          <circle cx="15.5" cy="18" r="6.5" fill="#fff" />
+          <circle cx="18.2" cy="16.5" r="5.4" fill="#ed2939" />
+          <path d="m25 11.3 1.5 3.1 3.4.2-2.6 2.2.8 3.3-3.1-1.8-3.1 1.8.8-3.3-2.6-2.2 3.4-.2Z" fill="#fff" />
+        </>
+      );
+      break;
+    case "zh":
+      artwork = (
+        <>
+          <rect width="36" height="36" fill="#de2910" />
+          <path d="m10 5 2.1 5.4 5.7.2-4.5 3.4 1.6 5.5-4.9-3.2-4.8 3.2 1.5-5.5-4.4-3.4 5.6-.2Z" fill="#ffde00" />
+          <path d="m22 7 .8 2 2.1.1-1.7 1.2.6 2-1.8-1.2-1.8 1.2.6-2-1.7-1.2 2.1-.1Z" fill="#ffde00" />
+          <path d="m27 12 .8 2 2.1.1-1.7 1.2.6 2-1.8-1.2-1.8 1.2.6-2-1.7-1.2 2.1-.1Z" fill="#ffde00" />
+          <path d="m26 20 .8 2 2.1.1-1.7 1.2.6 2-1.8-1.2-1.8 1.2.6-2-1.7-1.2 2.1-.1Z" fill="#ffde00" />
+          <path d="m21 25 .8 2 2.1.1-1.7 1.2.6 2-1.8-1.2-1.8 1.2.6-2-1.7-1.2 2.1-.1Z" fill="#ffde00" />
+        </>
+      );
+      break;
+    case "ru":
+      artwork = (
+        <>
+          <rect width="36" height="12" fill="#fff" />
+          <rect y="12" width="36" height="12" fill="#0039a6" />
+          <rect y="24" width="36" height="12" fill="#d52b1e" />
+        </>
+      );
+      break;
+    case "fr":
+      artwork = (
+        <>
+          <rect width="12" height="36" fill="#0055a4" />
+          <rect x="12" width="12" height="36" fill="#fff" />
+          <rect x="24" width="12" height="36" fill="#ef4135" />
+        </>
+      );
+      break;
+    case "de":
+      artwork = (
+        <>
+          <rect width="36" height="12" fill="#111" />
+          <rect y="12" width="36" height="12" fill="#d00" />
+          <rect y="24" width="36" height="12" fill="#ffce00" />
+        </>
+      );
+      break;
+  }
+
+  return (
+    <span className="oi-language-flag" aria-hidden="true">
+      <svg viewBox="0 0 36 36" width="100%" height="100%" focusable="false">
+        {artwork}
+      </svg>
+    </span>
+  );
+}
+
 export function LanguageSwitcher() {
   const { language, setLanguage, t } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -609,7 +705,9 @@ export function LanguageSwitcher() {
         onClick={() => setOpen((value) => !value)}
       >
         <span>{current.label}</span>
-        <span className="oi-language-chevron" aria-hidden="true">⌄</span>
+        <svg className="oi-language-chevron" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+          <path d="m3 4.5 3 3 3-3" />
+        </svg>
       </button>
       <div className="oi-language-menu" role="menu" aria-label={t("Choose language")}>
         {LANGUAGES.map((item) => (
@@ -623,7 +721,7 @@ export function LanguageSwitcher() {
               setOpen(false);
             }}
           >
-            <span className="oi-language-flag" aria-hidden="true">{item.flag}</span>
+            <LanguageFlag code={item.code} />
             <span>{item.label}</span>
             {item.code === language && <span className="oi-language-check" aria-hidden="true">✓</span>}
           </button>
