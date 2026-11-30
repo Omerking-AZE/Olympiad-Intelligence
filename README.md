@@ -52,7 +52,7 @@ The following features are present in the current application.
 | Skill ratings | Personal ratings across eight mathematical skill areas, updated from recorded practice and problem difficulty |
 | Recommendations | Personalized problem ordering using skill priority and difficulty fit; the current recommender is rule-based |
 | Player card | Downloadable PNG card generated from the signed-in student's profile |
-| Problem feedback | Submit reports about problem metadata for review |
+| Problem feedback API | Backend endpoint for problem metadata reports; the current workspace still needs a user-facing report form |
 | Operations | Vercel-hosted frontend, Render API, Turso database support, and Gmail delivery through a Google Apps Script HTTPS relay |
 
 ### The eight skill areas
@@ -103,6 +103,7 @@ This section distinguishes what is already implemented from work that remains.
 | High | Complete localization review | Core interface supports eight languages, but long-form legal text (Privacy Policy and Terms) is still in English. Review remaining strings and machine translations with fluent readers. |
 | High | Self-service account deletion | Users can contact the project owner to request account deletion; an in-app deletion flow and confirmation process still need to be implemented. |
 | Medium | Google sign-in | Backend and frontend code are present, but the Google sign-in UI is intentionally disabled. Enable it only after the Google client and domain/consent configuration are ready. See [production setup](docs/PRODUCTION_SETUP.md#4-add-google-sign-in-free). |
+| Medium | Problem-report UI | The API has a report endpoint, but the current private workspace still needs a user-facing form and a clear review workflow. |
 | Medium | Browser-level testing | CI currently checks Python syntax/tests and the TypeScript build/lint. Add end-to-end tests for registration, verification, login, password recovery, locale routing, and the private workspace. |
 | Medium | Difficulty-model evaluation | Improve validation against human difficulty assessments, analyze prediction errors, and document model limitations. Current estimates remain experimental. |
 | Medium | Recommendation evaluation | The current ranking is rule-based. Compare it with alternative ranking methods and evaluate whether recommendations are useful to students. |
