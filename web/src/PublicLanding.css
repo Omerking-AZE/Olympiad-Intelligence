@@ -319,8 +319,6 @@
   opacity:0;visibility:hidden;pointer-events:none;transform:translateY(7px);
   transition:opacity .16s ease,transform .16s ease,visibility .16s ease;backdrop-filter:blur(18px)
 }
-.oi-language-switcher:hover .oi-language-menu,
-.oi-language-switcher:focus-within .oi-language-menu,
 .oi-language-switcher.is-open .oi-language-menu{
   opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0)
 }
