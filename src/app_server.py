@@ -648,6 +648,72 @@ class PlatformHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/admin/overview":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            if not self.user_is_admin(user_id):
+                self.send_json(403, {"ok": False, "error": "Administrator access is required."})
+                return
+
+            now = int(time.time())
+            seven_days_ago = datetime.fromtimestamp(
+                now - 7 * 24 * 60 * 60, timezone.utc
+            ).isoformat()
+            with connect() as db:
+                db.execute(
+                    "DELETE FROM visitor_locations WHERE expires_at <= ?",
+                    (now,),
+                )
+                metrics = {
+                    "total_users": int(db.execute(
+                        "SELECT COUNT(*) FROM users"
+                    ).fetchone()[0]),
+                    "verified_users": int(db.execute(
+                        "SELECT COUNT(*) FROM users WHERE email_verified=1"
+                    ).fetchone()[0]),
+                    "signups_last_7_days": int(db.execute(
+                        "SELECT COUNT(*) FROM users WHERE created_at >= ?",
+                        (seven_days_ago,),
+                    ).fetchone()[0]),
+                    "total_problems": int(db.execute(
+                        "SELECT COUNT(*) FROM problems"
+                    ).fetchone()[0]),
+                    "pending_translations": int(db.execute(
+                        "SELECT COUNT(*) FROM problems WHERE translation_status='pending'"
+                    ).fetchone()[0]),
+                    "recorded_attempts": int(db.execute(
+                        "SELECT COUNT(*) FROM attempts"
+                    ).fetchone()[0]),
+                    "shared_locations": int(db.execute(
+                        "SELECT COUNT(*) FROM visitor_locations"
+                    ).fetchone()[0]),
+                }
+                domain_rows = db.execute(
+                    """
+                    SELECT COALESCE(NULLIF(TRIM(domain), ''), 'Uncategorized') AS domain,
+                           COUNT(*) AS count
+                    FROM problems
+                    GROUP BY COALESCE(NULLIF(TRIM(domain), ''), 'Uncategorized')
+                    ORDER BY count DESC, domain ASC
+                    LIMIT 8
+                    """
+                ).fetchall()
+
+            self.send_json(200, {
+                "generated_at": now_iso(),
+                "metrics": metrics,
+                "domains": [
+                    {"domain": row["domain"], "count": int(row["count"])}
+                    for row in domain_rows
+                ],
+                "system": {
+                    "api": "operational",
+                    "database": "connected",
+                },
+            })
+            return
+
         if path == "/api/admin/visitor-locations":
             user_id = self.require_user()
             if user_id is None:

@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:admin": "tsc -b && vite build --config vite.admin.config.ts",
+    "lint:admin": "eslint src/AdminApp.tsx src/admin-main.tsx"
   },
   "dependencies": {
     "katex": "^0.18.4",
