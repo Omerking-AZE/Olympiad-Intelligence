@@ -590,9 +590,6 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
     window.history.replaceState({}, "", url.pathname + url.search + url.hash);
   }, [tab]);
 
-  useEffect(() => {
-    if (user && !user.is_admin && tab === "visitors") setTab("overview");
-  }, [user, tab]);
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
   useEffect(()=>{
     let active=true;
