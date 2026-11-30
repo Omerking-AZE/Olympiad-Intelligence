@@ -8,8 +8,6 @@ Olympiad Intelligence combines a mathematical problem bank, private student work
   <a href="https://olympiad-intelligence.vercel.app/en"><strong>Open the live website →</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/Omerking-AZE/Olympiad-Intelligence/issues">Report an issue</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Omerking-AZE/Olympiad-Intelligence/discussions">Discussions</a>
 </p>
 
 [![Python CI](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/python-ci.yml/badge.svg?branch=main)](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/python-ci.yml)
@@ -263,7 +261,7 @@ Local databases, downloaded images, environment files, and generated runtime dat
 
 ### Requirements
 
-- Python 3.10 or newer (the CI workflow currently tests with Python 3.13)
+- Python 3.12.11 (repository runtime pin; Python CI currently tests with Python 3.13)
 - Node.js 22 (used by Web CI)
 - npm
 - Internet access for the first MathNet dataset import
