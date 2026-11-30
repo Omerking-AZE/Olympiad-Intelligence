@@ -231,6 +231,17 @@ def init_db():
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS visitor_locations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                share_id_hash TEXT NOT NULL UNIQUE,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                shared_at TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_visitor_locations_expires
+                ON visitor_locations(expires_at);
             CREATE INDEX IF NOT EXISTS idx_account_tokens_user_purpose_created
                 ON account_tokens(user_id, purpose, created_at);
             CREATE INDEX IF NOT EXISTS idx_problems_domain ON problems(domain);
