@@ -77,33 +77,6 @@ export default function AdminApp() {
   const [tab, setTab] = useState<AdminTab>(readTab);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    api<AdminUser>("/api/me")
-      .then((session) => {
-        if (!active) return;
-        if (!session.is_admin) {
-          setPhase("forbidden");
-          return;
-        }
-        setUser(session);
-        setPhase("ready");
-      })
-      .catch(() => {
-        if (active) setPhase("signed-out");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (tab === "overview") url.searchParams.delete("tab");
-    else url.searchParams.set("tab", tab);
-    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
-  }, [tab]);
-
   const loadOverview = useCallback(async () => {
     setOverviewBusy(true);
     setOverviewError("");
@@ -118,10 +91,32 @@ export default function AdminApp() {
   }, []);
 
   useEffect(() => {
-    if (phase === "ready" && (tab === "overview" || tab === "dataset")) {
-      void loadOverview();
-    }
-  }, [phase, tab, loadOverview]);
+    let active = true;
+    api<AdminUser>("/api/me")
+      .then((session) => {
+        if (!active) return;
+        if (!session.is_admin) {
+          setPhase("forbidden");
+          return;
+        }
+        setUser(session);
+        setPhase("ready");
+        if (tab === "overview" || tab === "dataset") void loadOverview();
+      })
+      .catch(() => {
+        if (active) setPhase("signed-out");
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadOverview, tab]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (tab === "overview") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  }, [tab]);
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,6 +139,7 @@ export default function AdminApp() {
       setUser(session);
       setPassword("");
       setPhase("ready");
+      void loadOverview();
     } catch (reason) {
       setLoginError(reason instanceof Error ? reason.message : "Sign-in could not be completed.");
     } finally {
@@ -208,7 +204,7 @@ export default function AdminApp() {
         <nav className="oi-admin-nav" aria-label="Administrator navigation">
           <button className={tab === "overview" ? "active" : ""} onClick={() => { setTab("overview"); setMobileNavOpen(false); }}>Overview</button>
           <button className={tab === "visitors" ? "active" : ""} onClick={() => { setTab("visitors"); setMobileNavOpen(false); }}>Visitor map</button>
-          <button className={tab === "dataset" ? "active" : ""} onClick={() => { setTab("dataset"); setMobileNavOpen(false); }}>Dataset health</button>
+          <button className={tab === "dataset" ? "active" : ""} onClick={() => { setTab("dataset"); setMobileNavOpen(false); void loadOverview(); }}>Dataset health</button>
         </nav>
         <div className="oi-admin-sidebar-foot">
           <span>RESTRICTED CONSOLE</span>
