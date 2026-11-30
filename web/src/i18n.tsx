@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type LanguageCode = "en" | "es" | "tr" | "az" | "zh" | "ru" | "fr" | "de";
 
@@ -749,19 +749,49 @@ function LanguageFlag({ code }: { code: LanguageCode }) {
   );
 }
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ closeDelayMs = 0 }: { closeDelayMs?: number }) {
   const { language, setLanguage, t } = useLanguage();
   const [open, setOpen] = useState(false);
+  const closeTimer = useRef<number | null>(null);
   const current = LANGUAGES.find((item) => item.code === language) || LANGUAGES[0];
+
+  const cancelScheduledClose = () => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+
+  const scheduleClose = () => {
+    cancelScheduledClose();
+    if (closeDelayMs <= 0) {
+      setOpen(false);
+      return;
+    }
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(false);
+      closeTimer.current = null;
+    }, closeDelayMs);
+  };
+
+  useEffect(() => () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+  }, []);
 
   return (
     <div
       className={"oi-language-switcher" + (open ? " is-open" : "")}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
+      onMouseEnter={() => {
+        cancelScheduledClose();
+        setOpen(true);
+      }}
+      onMouseLeave={scheduleClose}
+      onFocus={() => {
+        cancelScheduledClose();
+        setOpen(true);
+      }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) scheduleClose();
       }}
     >
       <button
@@ -769,7 +799,10 @@ export function LanguageSwitcher() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          cancelScheduledClose();
+          setOpen((value) => !value);
+        }}
       >
         <span>{current.label}</span>
         <svg className="oi-language-chevron" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
@@ -784,6 +817,7 @@ export function LanguageSwitcher() {
             role="menuitem"
             key={item.code}
             onClick={() => {
+              cancelScheduledClose();
               setLanguage(item.code);
               setOpen(false);
             }}

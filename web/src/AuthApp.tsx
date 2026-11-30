@@ -597,7 +597,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
         <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">{t("My card")}</button>
       </nav>
-      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div><LanguageSwitcher /><button type="button" onClick={logout}>{t("Log out ↗")}</button></div>
+      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div><LanguageSwitcher closeDelayMs={350} /><button type="button" onClick={logout}>{t("Log out ↗")}</button></div>
     </header>
     <div className="oi-platform-content">
       {tab==="overview"&&profile&&<section className="oi-overview-page">
