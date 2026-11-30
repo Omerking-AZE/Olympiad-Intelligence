@@ -129,6 +129,12 @@ export function LocationShareCard() {
         void (async () => {
           try {
             const id = shareId || createShareId();
+            try {
+              // Keep the removal token on this device before creating a server record.
+              window.localStorage.setItem(SHARE_ID_KEY, id);
+            } catch {
+              throw new Error("Enable local storage in this browser so you can remove a shared location later.");
+            }
             // Round in the browser before sending: exact GPS coordinates never leave the device.
             const latitude = Math.round(position.coords.latitude * 10) / 10;
             const longitude = Math.round(position.coords.longitude * 10) / 10;
@@ -147,7 +153,6 @@ export function LocationShareCard() {
             if (!response.ok) {
               throw new Error(payload.error || "Your location could not be saved.");
             }
-            window.localStorage.setItem(SHARE_ID_KEY, id);
             setShareId(id);
             setMessage("Your approximate area was shared. You can remove it at any time.");
           } catch (reason) {
@@ -317,7 +322,7 @@ export function VisitorMap() {
       </div>
 
       <div className="oi-visitor-map-privacy">
-        Approximate areas only · rounded to roughly 10 km · automatically deleted after 30 days · no live tracking
+        Approximate areas only · rounded to roughly 10 km · expires after 30 days · no live tracking
       </div>
 
       {error && <div className="oi-visitor-map-error" role="alert">{error}</div>}
