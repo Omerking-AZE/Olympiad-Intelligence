@@ -856,6 +856,16 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         now + VISITOR_LOCATION_RETENTION_SECONDS,
                     ),
                 )
+                db.execute(
+                    """
+                    DELETE FROM visitor_locations
+                    WHERE id NOT IN (
+                        SELECT id FROM visitor_locations
+                        ORDER BY shared_at DESC, id DESC
+                        LIMIT 500
+                    )
+                    """
+                )
             self.send_json(201, {
                 "ok": True,
                 "retention_days": 30,
