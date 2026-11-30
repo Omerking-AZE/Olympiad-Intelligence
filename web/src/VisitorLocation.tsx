@@ -111,7 +111,6 @@ async function loadLeaflet(): Promise<void> {
 }
 
 export function LocationShareCard() {
-  const autoPromptAttempted = useRef(false);
   const [shareId, setShareId] = useState(readShareId);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -192,8 +191,7 @@ export function LocationShareCard() {
   // Ask for the browser's native permission as the homepage opens, once per browser.
   // The browser still controls the prompt and no coordinates are sent unless permission is granted.
   useEffect(() => {
-    if (shareId || autoPromptAttempted.current) return;
-    autoPromptAttempted.current = true;
+    if (shareId) return;
 
     let skipPrompt = false;
     try {
@@ -233,7 +231,9 @@ export function LocationShareCard() {
         })
         .catch(requestLocation);
     } else {
-      requestLocation();
+      // Defer one microtask so React StrictMode's development cleanup can cancel
+      // its first effect setup before the browser permission request is started.
+      void Promise.resolve().then(requestLocation);
     }
 
     return () => {
