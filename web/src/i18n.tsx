@@ -603,9 +603,17 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
     const selected = LANGUAGES.find((item) => item.code === language);
     document.documentElement.lang = selected?.htmlLang || "en";
-    document.title = language === "en"
-      ? "Olympiad Intelligence | Think deeper. Go further."
-      : "Olympiad Intelligence";
+    const localizedTitles: Record<LanguageCode, string> = {
+      en: "Olympiad Intelligence | Think deeper. Go further.",
+      es: "Olympiad Intelligence | Piensa más a fondo. Llega más lejos.",
+      tr: "Olympiad Intelligence | Daha derin düşün. Daha ileri git.",
+      az: "Olympiad Intelligence | Daha dərindən düşün. Daha irəli get.",
+      zh: "Olympiad Intelligence | 深入思考，走得更远。",
+      ru: "Olympiad Intelligence | Думай глубже. Достигай большего.",
+      fr: "Olympiad Intelligence | Réfléchissez plus loin. Allez plus loin.",
+      de: "Olympiad Intelligence | Denke tiefer. Gehe weiter.",
+    };
+    document.title = localizedTitles[language];
 
     try {
       localStorage.setItem("oi-language", language);
