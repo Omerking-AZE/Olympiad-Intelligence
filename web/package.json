@@ -12,7 +12,8 @@
   "dependencies": {
     "katex": "^0.18.4",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "@vercel/analytics": "^2.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
