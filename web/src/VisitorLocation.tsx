@@ -207,7 +207,9 @@ export function LocationShareCard() {
     };
 
     if (!("geolocation" in navigator)) {
-      setError("This browser does not support location sharing.");
+      void Promise.resolve().then(() => {
+        if (active) setError("This browser does not support location sharing.");
+      });
       return () => {
         active = false;
       };
