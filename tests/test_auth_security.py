@@ -288,5 +288,47 @@ class TestAccountSecurity(unittest.TestCase):
             )
 
 
+    def test_visitor_location_coordinates_are_reduced_to_approximate_grid(self):
+        self.assertEqual(
+            app_server.normalize_visitor_coordinates(40.7128, 49.8671),
+            (40.7, 49.9),
+        )
+
+    def test_visitor_location_coordinates_reject_invalid_values(self):
+        for latitude, longitude in (
+            (91, 0),
+            (0, 181),
+            (float("nan"), 0),
+            (True, 0),
+            ("40.7", 49.9),
+        ):
+            with self.subTest(latitude=latitude, longitude=longitude):
+                with self.assertRaises(ValueError):
+                    app_server.normalize_visitor_coordinates(latitude, longitude)
+
+    def test_admin_access_uses_explicit_email_allowlist(self):
+        with patch.dict(os.environ, {
+            "OI_ADMIN_EMAILS": " owner@example.com, ADMIN@example.com ",
+        }, clear=False):
+            self.assertTrue(app_server.is_admin_email("admin@example.com"))
+            self.assertTrue(app_server.is_admin_email("OWNER@example.com"))
+            self.assertFalse(app_server.is_admin_email("student@example.com"))
+
+    def test_visitor_share_token_is_hashed_before_storage(self):
+        token = "e31a1f10-72e1-4f43-8c32-9c31f4d5a126"
+        digest = app_server.visitor_share_id_hash(token)
+        self.assertEqual(len(digest), 64)
+        self.assertNotEqual(digest, token)
+
+    def test_visitor_locations_table_is_created(self):
+        with connect() as db:
+            tables = {
+                row["name"] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+        self.assertIn("visitor_locations", tables)
+
+
 if __name__ == "__main__":
     unittest.main()
