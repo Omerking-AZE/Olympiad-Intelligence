@@ -279,9 +279,9 @@ export function LocationShareCard() {
         </p>
         <p className="oi-location-share-notice">
           Your coordinates are rounded to a roughly 10 km area before leaving your
-          device, shown only to the site administrator, and automatically deleted
-          after 30 days. This is a one-time share, not live tracking. Choose Not now in your browser prompt
-          or remove your saved point whenever you prefer.
+          device and shown only to the site administrator. They expire after 30 days
+          and are removed from storage the next time the location service is accessed.
+          This is a one-time share, not live tracking. You can remove your saved point at any time.
         </p>
         <div className="oi-location-share-actions">
           <button type="button" onClick={shareApproximateLocation} disabled={busy}>
