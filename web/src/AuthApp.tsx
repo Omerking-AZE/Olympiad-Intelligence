@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
-import { VisitorMap } from "./VisitorLocation";
+import { LocationShareCard, VisitorMap } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
 type User = { id: number; email: string; display_name: string; is_admin?: boolean };
@@ -620,6 +620,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
+      <LocationShareCard />
        {tab==="visitors"&&user.is_admin&&<VisitorMap/>}
       {error&&<div className="oi-inline-error">{t(error)}</div>}
     </div>
