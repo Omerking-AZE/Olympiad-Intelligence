@@ -286,7 +286,7 @@ export function VisitorMap() {
         if (bounds.length === 1) {
           map.setView(bounds[0], 7);
         } else if (bounds.length > 1) {
-          map.fitBounds(bounds, { padding: 28, maxZoom: 7 });
+          map.fitBounds(bounds, { maxZoom: 7 });
         }
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : "The visitor map could not be loaded.");
