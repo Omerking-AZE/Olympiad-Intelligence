@@ -10,7 +10,7 @@ type Overview = {
     total_users: number; verified_users: number; signups_last_7_days: number;
     total_problems: number; pending_translations: number; recorded_attempts: number;
     shared_locations: number; active_users_last_7_days?: number;
-    active_users_last_30_days?: number; activity_events_24h?: number; audit_events?: number;
+    active_users_last_30_days?: number; activity_events_24h?: number; audit_events?: number; pending_reports?: number;
   };
   domains: DomainStat[];
   system: { api: string; database: string };
@@ -148,7 +148,7 @@ export default function AdminApp() {
   const loadOverview = useCallback(async () => {
     setOverviewBusy(true);
     setOverviewError("");
-    try { setOverview(await api<Overview>("/api/admin/overview")); }
+    try {\n      const result = await api<Overview>("/api/admin/overview");\n      setOverview(result);\n      setReportCounts((current) => ({ ...current, PENDING: result.metrics.pending_reports ?? current.PENDING ?? 0 }));\n    }
     catch (reason) { setOverviewError(reason instanceof Error ? reason.message : "Dashboard data could not be loaded."); }
     finally { setOverviewBusy(false); }
   }, []);
@@ -341,7 +341,7 @@ export default function AdminApp() {
           </div>
           <div className="oi-admin-metrics-grid oi-admin-metrics-grid-small oi-admin-secondary-metrics">
             <MetricCard label="EVENTS · 24 HOURS" value={overview?.metrics.activity_events_24h ?? "—"} detail="Account and learning activity" icon="◷" />
-            <MetricCard label="PENDING REPORTS" value={reportCounts.PENDING ?? "—"} detail="Awaiting administrator review" icon="⚑" />
+            <MetricCard label="PENDING REPORTS" value={overview?.metrics.pending_reports ?? reportCounts.PENDING ?? "—"} detail="Awaiting administrator review" icon="⚑" />
             <MetricCard label="SHARED AREAS" value={overview?.metrics.shared_locations ?? "—"} detail="Voluntary approximate locations" icon="⌖" />
           </div>
           <div className="oi-admin-overview-grid">
@@ -433,7 +433,7 @@ export default function AdminApp() {
 
         {tab === "reports" && <section>
           <PageHeading kicker="CONTENT QUALITY" title="Reports inbox" copy="Review student-submitted problem corrections and record their resolution.">
-            <button type="button" className="oi-admin-refresh" onClick={() => void loadReports()} disabled={reportsBusy}>↻ Refresh inbox</button>
+            <div className="oi-admin-heading-actions"><a className="oi-admin-refresh oi-admin-link-button" href="/api/admin/export/reports.csv">↓ Export CSV</a><button type="button" className="oi-admin-refresh" onClick={() => void loadReports()} disabled={reportsBusy}>↻ Refresh inbox</button></div>
           </PageHeading>
           <div className="oi-admin-report-counts">{["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"].map((status) => <button key={status} className={reportFilter.toUpperCase() === status ? "active" : ""} onClick={() => setReportFilter(status.toLowerCase())}><b>{reportCounts[status] || 0}</b><span>{titleCase(status)}</span></button>)}<button className={reportFilter === "all" ? "active" : ""} onClick={() => setReportFilter("all")}><b>{Object.values(reportCounts).reduce((a, b) => a + b, 0)}</b><span>All reports</span></button></div>
           {reportsError && <div className="oi-admin-alert" role="alert">{reportsError}</div>}
