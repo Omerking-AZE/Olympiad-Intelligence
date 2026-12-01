@@ -1418,8 +1418,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     return
                 image_type = match.group(1)
                 valid_image = (
-                    image_type == "png" and image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
-                    or image_type == "jpeg" and image_bytes.startswith(b"\\xff\\xd8\\xff")
+                    image_type == "png" and image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+                    or image_type == "jpeg" and image_bytes.startswith(b"\xff\xd8\xff")
                     or image_type == "webp" and image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP"
                 )
                 if not valid_image:
