@@ -1803,7 +1803,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             except (OSError, json.JSONDecodeError):
                 self.send_json(500, {"ok": False, "error": "Unable to save report"})
                 return
-            self.send_json(201, {"ok": True, "report": report})
+            self.send_json(201, {"ok": True, "report": {key: value for key, value in report.items() if key != "reporter_user_id"}})
             return
 
         self.send_json(404, {"ok": False, "error": "Not found"})
