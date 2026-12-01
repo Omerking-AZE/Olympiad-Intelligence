@@ -6,7 +6,9 @@ The Vite dev server proxies /api requests to this service.
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
+import io
 import hmac
 import json
 import math
@@ -370,6 +372,7 @@ def resolve_google_account(identity):
                     (email, display_name, salt, digest, now_iso(), subject),
                 )
                 user_id = int(cursor.lastrowid)
+                record_activity(db, user_id, "account.created", {"provider": "google"})
                 db.executemany(
                     "INSERT INTO skill_ratings(user_id, skill_key, rating) VALUES (?, ?, 55)",
                     [(user_id, skill) for skill in SKILL_KEYS],
@@ -511,6 +514,36 @@ def profile_payload(user_id, db):
     }
 
 
+def record_activity(db, user_id, event_type, details=None):
+    """Store a minimal product event without secrets, IPs, or device fingerprints."""
+    if not user_id or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,79}", str(event_type or "")):
+        return
+    safe_details = details if isinstance(details, dict) else {}
+    encoded = json.dumps(safe_details, ensure_ascii=False, separators=(",", ":"))
+    if len(encoded) > 2000:
+        encoded = "{}"
+    db.execute(
+        "INSERT INTO activity_events(user_id, event_type, details_json, created_at) VALUES (?, ?, ?, ?)",
+        (int(user_id), str(event_type), encoded, now_iso()),
+    )
+
+
+def record_admin_audit(db, admin_user_id, action, target_type=None, target_id=None, details=None):
+    safe_details = details if isinstance(details, dict) else {}
+    encoded = json.dumps(safe_details, ensure_ascii=False, separators=(",", ":"))
+    if len(encoded) > 2000:
+        encoded = "{}"
+    db.execute(
+        """
+        INSERT INTO admin_audit_log(
+            admin_user_id, action, target_type, target_id, details_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (int(admin_user_id), str(action)[:100], str(target_type)[:60] if target_type else None,
+         str(target_id)[:120] if target_id is not None else None, encoded, now_iso()),
+    )
+
+
 class PlatformHandler(BaseHTTPRequestHandler):
     server_version = "OlympiadIntelligence/1.0"
 
@@ -593,6 +626,36 @@ class PlatformHandler(BaseHTTPRequestHandler):
             user = db.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()
         return bool(user and is_admin_email(user["email"]))
 
+    def require_admin(self):
+        user_id = self.require_user()
+        if user_id is None:
+            return None
+        if not self.user_is_admin(user_id):
+            self.send_json(403, {"ok": False, "error": "Administrator access is required."})
+            return None
+        return user_id
+
+    def send_csv(self, filename, headings, rows):
+        def safe_cell(value):
+            if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+                return "'" + value
+            return value
+
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(headings)
+        for row in rows:
+            writer.writerow([safe_cell(value) for value in row])
+        body = buffer.getvalue().encode("utf-8-sig")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
     def origin_allowed(self):
         origin = self.headers.get("Origin", "").rstrip("/")
         return not origin or origin in ALLOWED_ORIGINS
@@ -648,12 +711,369 @@ class PlatformHandler(BaseHTTPRequestHandler):
             })
             return
 
-        if path == "/api/admin/overview":
-            user_id = self.require_user()
-            if user_id is None:
+        if path == "/api/admin/users":
+            admin_id = self.require_admin()
+            if admin_id is None:
                 return
-            if not self.user_is_admin(user_id):
-                self.send_json(403, {"ok": False, "error": "Administrator access is required."})
+            query = parse_qs(parsed.query)
+            search = str((query.get("q") or [""])[0]).strip()[:120]
+            status = str((query.get("status") or ["all"])[0]).strip().lower()
+            try:
+                page = max(1, min(100000, int((query.get("page") or ["1"])[0])))
+                per_page = max(10, min(100, int((query.get("per_page") or ["25"])[0])))
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid pagination."})
+                return
+            where = []
+            parameters = []
+            if search:
+                where.append("(u.email LIKE ? OR u.display_name LIKE ? OR CAST(u.id AS TEXT)=?)")
+                parameters.extend((f"%{search}%", f"%{search}%", search))
+            if status == "verified":
+                where.append("u.email_verified=1")
+            elif status == "unverified":
+                where.append("u.email_verified=0")
+            elif status == "admins":
+                admin_emails = sorted(admin_email_allowlist())
+                if not admin_emails:
+                    where.append("1=0")
+                else:
+                    where.append("LOWER(u.email) IN (" + ",".join("?" for _ in admin_emails) + ")")
+                    parameters.extend(admin_emails)
+            elif status != "all":
+                self.send_json(400, {"ok": False, "error": "Invalid account filter."})
+                return
+            clause = " WHERE " + " AND ".join(where) if where else ""
+            with connect() as db:
+                total = int(db.execute("SELECT COUNT(*) FROM users u" + clause, parameters).fetchone()[0])
+                rows = db.execute(
+                    """
+                    SELECT u.id, u.email, u.display_name, u.created_at, u.email_verified,
+                           CASE WHEN u.google_sub IS NULL THEN 'Email' ELSE 'Google' END AS auth_provider,
+                           (SELECT MAX(e.created_at) FROM activity_events e
+                             WHERE e.user_id=u.id AND e.event_type IN ('auth.login.success','auth.login.google')) AS last_login,
+                           (SELECT COUNT(*) FROM attempts a WHERE a.user_id=u.id) AS recorded_problems,
+                           (SELECT COALESCE(SUM(CASE WHEN a.result='solved' THEN 1 ELSE 0 END),0)
+                              FROM attempts a WHERE a.user_id=u.id) AS solved_problems,
+                           MAX(
+                             COALESCE((SELECT MAX(e.created_at) FROM activity_events e WHERE e.user_id=u.id),''),
+                             COALESCE((SELECT MAX(a.created_at) FROM attempts a WHERE a.user_id=u.id),'')
+                           ) AS last_activity
+                    FROM users u
+                    """ + clause + """
+                    ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?
+                    """,
+                    parameters + [per_page, (page - 1) * per_page],
+                ).fetchall()
+            self.send_json(200, {
+                "users": [{
+                    "id": int(row["id"]), "email": row["email"], "display_name": row["display_name"],
+                    "created_at": row["created_at"], "email_verified": bool(row["email_verified"]),
+                    "auth_provider": row["auth_provider"], "last_login": row["last_login"],
+                    "recorded_problems": int(row["recorded_problems"] or 0),
+                    "solved_problems": int(row["solved_problems"] or 0),
+                    "last_activity": row["last_activity"] or None,
+                    "is_admin": is_admin_email(row["email"]),
+                } for row in rows],
+                "page": page, "per_page": per_page, "total": total,
+                "pages": max(1, (total + per_page - 1) // per_page),
+            })
+            return
+
+        user_detail_match = re.fullmatch(r"/api/admin/users/(\d+)", path)
+        if user_detail_match:
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            target_user_id = int(user_detail_match.group(1))
+            with connect() as db:
+                account = db.execute(
+                    "SELECT id, email, display_name, created_at, email_verified, google_sub FROM users WHERE id=?",
+                    (target_user_id,),
+                ).fetchone()
+                if not account:
+                    self.send_json(404, {"ok": False, "error": "Account not found."})
+                    return
+                profile = profile_payload(target_user_id, db)
+                attempts = db.execute(
+                    """
+                    SELECT a.problem_id, a.result, a.skill_key, a.rating_after, a.created_at,
+                           p.title, p.domain, p.country, p.competition
+                    FROM attempts a LEFT JOIN problems p ON p.problem_id=a.problem_id
+                    WHERE a.user_id=? ORDER BY a.created_at DESC, a.id DESC LIMIT 100
+                    """,
+                    (target_user_id,),
+                ).fetchall()
+                events = db.execute(
+                    """
+                    SELECT id, event_type, details_json, created_at
+                    FROM activity_events WHERE user_id=?
+                    ORDER BY created_at DESC, id DESC LIMIT 100
+                    """,
+                    (target_user_id,),
+                ).fetchall()
+            self.send_json(200, {
+                "user": {
+                    "id": int(account["id"]), "email": account["email"],
+                    "display_name": account["display_name"], "created_at": account["created_at"],
+                    "email_verified": bool(account["email_verified"]),
+                    "auth_provider": "Google" if account["google_sub"] else "Email",
+                    "is_admin": is_admin_email(account["email"]),
+                },
+                "profile": profile,
+                "recent_problems": [{
+                    "problem_id": row["problem_id"], "title": row["title"] or row["problem_id"],
+                    "result": row["result"], "skill": row["skill_key"],
+                    "rating_after": round(float(row["rating_after"]), 1),
+                    "domain": row["domain"], "country": row["country"],
+                    "competition": row["competition"], "created_at": row["created_at"],
+                } for row in attempts],
+                "activity": [{
+                    "id": int(row["id"]), "event_type": row["event_type"],
+                    "details": json.loads(row["details_json"] or "{}"),
+                    "created_at": row["created_at"],
+                } for row in events],
+            })
+            return
+
+        if path == "/api/admin/activity":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            query = parse_qs(parsed.query)
+            event_type = str((query.get("type") or [""])[0]).strip()[:80]
+            try:
+                page = max(1, min(100000, int((query.get("page") or ["1"])[0])))
+                per_page = max(10, min(100, int((query.get("per_page") or ["50"])[0])))
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid pagination."})
+                return
+            where = " WHERE e.event_type=?" if event_type else ""
+            params = [event_type] if event_type else []
+            with connect() as db:
+                total = int(db.execute("SELECT COUNT(*) FROM activity_events e" + where, params).fetchone()[0])
+                rows = db.execute(
+                    """
+                    SELECT e.id, e.event_type, e.details_json, e.created_at,
+                           u.id AS user_id, u.email, u.display_name
+                    FROM activity_events e LEFT JOIN users u ON u.id=e.user_id
+                    """ + where + """
+                    ORDER BY e.created_at DESC, e.id DESC LIMIT ? OFFSET ?
+                    """,
+                    params + [per_page, (page - 1) * per_page],
+                ).fetchall()
+            self.send_json(200, {
+                "events": [{
+                    "id": int(row["id"]), "event_type": row["event_type"],
+                    "details": json.loads(row["details_json"] or "{}"),
+                    "created_at": row["created_at"],
+                    "user": ({
+                        "id": int(row["user_id"]), "email": row["email"],
+                        "display_name": row["display_name"],
+                    } if row["user_id"] is not None else None),
+                } for row in rows],
+                "page": page, "per_page": per_page, "total": total,
+                "pages": max(1, (total + per_page - 1) // per_page),
+            })
+            return
+
+        if path == "/api/admin/reports":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            query = parse_qs(parsed.query)
+            status = str((query.get("status") or ["all"])[0]).strip().upper()
+            try:
+                page = max(1, min(100000, int((query.get("page") or ["1"])[0])))
+                per_page = max(10, min(100, int((query.get("per_page") or ["50"])[0])))
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid pagination."})
+                return
+            requests_file = DATA_DIR / "feedback" / "edit_requests.json"
+            try:
+                reports = json.loads(requests_file.read_text(encoding="utf-8")) if requests_file.exists() else []
+                if not isinstance(reports, list):
+                    reports = []
+            except (OSError, json.JSONDecodeError):
+                self.send_json(500, {"ok": False, "error": "Could not read the reports inbox."})
+                return
+            filtered = [(index, report) for index, report in enumerate(reports)
+                        if isinstance(report, dict) and (status == "ALL" or str(report.get("status", "PENDING")).upper() == status)]
+            filtered.sort(key=lambda item: str(item[1].get("created_at", "")), reverse=True)
+            selected = filtered[(page - 1) * per_page:page * per_page]
+            reporter_ids = sorted({int(item[1]["reporter_user_id"]) for item in selected
+                                   if item[1].get("reporter_user_id") is not None})
+            reporters = {}
+            if reporter_ids:
+                with connect() as db:
+                    placeholders = ",".join("?" for _ in reporter_ids)
+                    reporters = {int(row["id"]): {"id": int(row["id"]), "email": row["email"],
+                                  "display_name": row["display_name"]}
+                                 for row in db.execute(
+                                     f"SELECT id, email, display_name FROM users WHERE id IN ({placeholders})",
+                                     reporter_ids,
+                                 ).fetchall()}
+            self.send_json(200, {
+                "reports": [{
+                    **report, "report_id": index,
+                    "status": str(report.get("status", "PENDING")).upper(),
+                    "reporter": reporters.get(int(report["reporter_user_id"]))
+                               if report.get("reporter_user_id") is not None else None,
+                } for index, report in selected],
+                "page": page, "per_page": per_page, "total": len(filtered),
+                "pages": max(1, (len(filtered) + per_page - 1) // per_page),
+                "status_counts": {
+                    key: sum(1 for item in reports if isinstance(item, dict)
+                             and str(item.get("status", "PENDING")).upper() == key)
+                    for key in ("PENDING", "IN_REVIEW", "RESOLVED", "REJECTED")
+                },
+            })
+            return
+
+        if path == "/api/admin/audit":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                page = max(1, min(100000, int((parse_qs(parsed.query).get("page") or ["1"])[0])))
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid pagination."})
+                return
+            per_page = 50
+            with connect() as db:
+                total = int(db.execute("SELECT COUNT(*) FROM admin_audit_log").fetchone()[0])
+                rows = db.execute(
+                    """
+                    SELECT a.id, a.action, a.target_type, a.target_id, a.details_json, a.created_at,
+                           u.email AS admin_email, u.display_name AS admin_name
+                    FROM admin_audit_log a LEFT JOIN users u ON u.id=a.admin_user_id
+                    ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?
+                    """,
+                    (per_page, (page - 1) * per_page),
+                ).fetchall()
+            self.send_json(200, {
+                "events": [{
+                    "id": int(row["id"]), "action": row["action"], "target_type": row["target_type"],
+                    "target_id": row["target_id"], "details": json.loads(row["details_json"] or "{}"),
+                    "created_at": row["created_at"], "admin_email": row["admin_email"],
+                    "admin_name": row["admin_name"],
+                } for row in rows],
+                "page": page, "per_page": per_page, "total": total,
+                "pages": max(1, (total + per_page - 1) // per_page),
+            })
+            return
+
+        if path == "/api/admin/system":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                with connect() as db:
+                    db.execute("SELECT 1").fetchone()
+                    integrity = (
+                        "managed"
+                        if os.getenv("TURSO_DATABASE_URL")
+                        else db.execute("PRAGMA quick_check").fetchone()[0]
+                    )
+                    tables = {row["name"] for row in db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()}
+                    table_counts = {}
+                    for table in ("users", "problems", "attempts", "activity_events", "admin_audit_log"):
+                        if table in tables:
+                            table_counts[table] = int(db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+                feedback_file = DATA_DIR / "feedback" / "edit_requests.json"
+                self.send_json(200, {
+                    "checked_at": now_iso(),
+                    "database": "connected",
+                    "database_integrity": (
+                        "managed" if str(integrity).lower() == "managed"
+                        else "ok" if str(integrity).lower() == "ok" else "warning"
+                    ),
+                    "database_engine": "Turso libSQL" if os.getenv("TURSO_DATABASE_URL") else "SQLite",
+                    "database_size_bytes": DB_PATH.stat().st_size if DB_PATH.exists() else None,
+                    "feedback_store": "available" if not feedback_file.exists() or feedback_file.is_file() else "warning",
+                    "feedback_size_bytes": feedback_file.stat().st_size if feedback_file.is_file() else 0,
+                    "counts": table_counts,
+                    "activity_retention_days": 180,
+                })
+            except Exception:
+                self.send_json(503, {"ok": False, "error": "System health check could not complete."})
+            return
+
+        if path == "/api/admin/export/users.csv":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT u.id, u.email, u.display_name, u.email_verified, u.created_at,
+                           CASE WHEN u.google_sub IS NULL THEN 'Email' ELSE 'Google' END,
+                           (SELECT MAX(e.created_at) FROM activity_events e
+                             WHERE e.user_id=u.id AND e.event_type IN ('auth.login.success','auth.login.google')),
+                           (SELECT COUNT(*) FROM attempts a WHERE a.user_id=u.id),
+                           (SELECT COALESCE(SUM(CASE WHEN a.result='solved' THEN 1 ELSE 0 END),0)
+                              FROM attempts a WHERE a.user_id=u.id)
+                    FROM users u ORDER BY u.created_at DESC LIMIT 100000
+                    """
+                ).fetchall()
+            self.send_csv("oi-users.csv",
+                ["User ID", "Email", "Display name", "Verified", "Registered", "Sign-in provider", "Last login", "Recorded problems", "Solved"],
+                [[row[i] for i in range(9)] for row in rows])
+            return
+
+        if path == "/api/admin/export/reports.csv":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            requests_file = DATA_DIR / "feedback" / "edit_requests.json"
+            try:
+                reports = json.loads(requests_file.read_text(encoding="utf-8")) if requests_file.exists() else []
+            except (OSError, json.JSONDecodeError):
+                reports = []
+            if not isinstance(reports, list):
+                reports = []
+            rows = []
+            for index, report in enumerate(reports):
+                if not isinstance(report, dict):
+                    continue
+                rows.append([
+                    index, report.get("problem_id", ""), report.get("issue_type", ""),
+                    report.get("current_title", ""), report.get("suggested_value", ""),
+                    report.get("description", ""), report.get("status", "PENDING"),
+                    report.get("created_at", ""), report.get("reporter_user_id", ""),
+                    report.get("reviewed_at", ""), report.get("admin_note", ""),
+                ])
+            self.send_csv(
+                "oi-reports.csv",
+                ["Report ID", "Problem ID", "Type", "Current title", "Suggested correction",
+                 "Description", "Status", "Submitted", "Reporter user ID", "Reviewed at", "Admin note"],
+                rows,
+            )
+            return
+
+        if path == "/api/admin/export/activity.csv":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT e.id, e.event_type, u.id, u.email, u.display_name,
+                           e.details_json, e.created_at
+                    FROM activity_events e LEFT JOIN users u ON u.id=e.user_id
+                    ORDER BY e.created_at DESC, e.id DESC LIMIT 100000
+                    """
+                ).fetchall()
+            self.send_csv("oi-activity.csv",
+                ["Event ID", "Event", "User ID", "Email", "Display name", "Details", "Date"],
+                [[row[i] for i in range(7)] for row in rows])
+            return
+
+        if path == "/api/admin/overview":
+            user_id = self.require_admin()
+            if user_id is None:
                 return
 
             now = int(time.time())
@@ -688,7 +1108,24 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "shared_locations": int(db.execute(
                         "SELECT COUNT(*) FROM visitor_locations"
                     ).fetchone()[0]),
+                    "active_users_last_7_days": int(db.execute(
+                        "SELECT COUNT(DISTINCT user_id) FROM activity_events WHERE created_at>=?",
+                        (datetime.fromtimestamp(now - 7 * 24 * 60 * 60, timezone.utc).isoformat(),),
+                    ).fetchone()[0]),
+                    "active_users_last_30_days": int(db.execute(
+                        "SELECT COUNT(DISTINCT user_id) FROM activity_events WHERE created_at>=?",
+                        (datetime.fromtimestamp(now - 30 * 24 * 60 * 60, timezone.utc).isoformat(),),
+                    ).fetchone()[0]),
+                    "activity_events_24h": int(db.execute(
+                        "SELECT COUNT(*) FROM activity_events WHERE created_at>=?",
+                        (datetime.fromtimestamp(now - 24 * 60 * 60, timezone.utc).isoformat(),),
+                    ).fetchone()[0]),
+                    "audit_events": int(db.execute("SELECT COUNT(*) FROM admin_audit_log").fetchone()[0]),
                 }
+                db.execute(
+                    "DELETE FROM activity_events WHERE created_at < ?",
+                    (datetime.fromtimestamp(now - 180 * 24 * 60 * 60, timezone.utc).isoformat(),),
+                )
                 domain_rows = db.execute(
                     """
                     SELECT COALESCE(NULLIF(TRIM(domain), ''), 'Uncategorized') AS domain,
@@ -699,6 +1136,16 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     LIMIT 8
                     """
                 ).fetchall()
+
+            feedback_file = DATA_DIR / "feedback" / "edit_requests.json"
+            try:
+                feedback_rows = json.loads(feedback_file.read_text(encoding="utf-8")) if feedback_file.exists() else []
+                metrics["pending_reports"] = sum(
+                    1 for item in feedback_rows if isinstance(item, dict)
+                    and str(item.get("status", "PENDING")).upper() == "PENDING"
+                ) if isinstance(feedback_rows, list) else 0
+            except (OSError, json.JSONDecodeError):
+                metrics["pending_reports"] = 0
 
             self.send_json(200, {
                 "generated_at": now_iso(),
@@ -955,6 +1402,51 @@ class PlatformHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": True})
             return
 
+        if path == "/api/admin/reports/update":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                report_id = int(payload.get("report_id"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid report ID is required."})
+                return
+            status = str(payload.get("status", "")).strip().upper()
+            note = str(payload.get("admin_note", "")).strip()
+            if status not in {"PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"} or len(note) > 1000:
+                self.send_json(400, {"ok": False, "error": "Invalid report status or note."})
+                return
+            requests_file = DATA_DIR / "feedback" / "edit_requests.json"
+            try:
+                reports = json.loads(requests_file.read_text(encoding="utf-8")) if requests_file.exists() else []
+                if not isinstance(reports, list) or report_id < 0 or report_id >= len(reports) or not isinstance(reports[report_id], dict):
+                    self.send_json(404, {"ok": False, "error": "Report not found."})
+                    return
+                report = reports[report_id]
+                report["status"] = status
+                report["admin_note"] = note
+                report["reviewed_by"] = int(admin_id)
+                report["reviewed_at"] = now_iso()
+                requests_file.parent.mkdir(parents=True, exist_ok=True)
+                temporary = requests_file.with_suffix(".tmp")
+                temporary.write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
+                temporary.replace(requests_file)
+            except (OSError, json.JSONDecodeError):
+                self.send_json(500, {"ok": False, "error": "Unable to update the report."})
+                return
+            with connect() as db:
+                record_admin_audit(
+                    db, admin_id, "report.status_updated", "report", report_id,
+                    {"status": status},
+                )
+                if report.get("reporter_user_id"):
+                    record_activity(
+                        db, report["reporter_user_id"], "feedback.status_updated",
+                        {"report_id": report_id, "status": status},
+                    )
+            self.send_json(200, {"ok": True, "report_id": report_id, "status": status})
+            return
+
         if path == "/api/auth/google":
             client_id = google_client_id()
             if not client_id:
@@ -993,6 +1485,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 })
                 return
 
+            with connect() as db:
+                record_activity(db, user["id"], "auth.login.google", {})
             self.send_json(
                 200,
                 {
@@ -1042,6 +1536,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "INSERT INTO skill_ratings(user_id, skill_key, rating) VALUES (?, ?, 55)",
                         [(user_id, skill) for skill in SKILL_KEYS],
                     )
+                    record_activity(db, user_id, "account.created", {"provider": "email"})
                     token = issue_account_token(db, user_id, "verify_email", ACCOUNT_LINK_TOKEN_SECONDS)
                 except sqlite3.IntegrityError:
                     self.send_json(409, {"ok": False, "error": "An account with that email already exists."})
@@ -1083,6 +1578,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "UPDATE users SET email_verified=1 WHERE id=?",
                     (record["user_id"],),
                 )
+                record_activity(db, record["user_id"], "account.email_verified", {})
                 db.execute(
                     "UPDATE account_tokens SET used_at=? WHERE token_hash=?",
                     (now, record["token_hash"]),
@@ -1091,6 +1587,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "SELECT id, email, display_name, session_version FROM users WHERE id=?",
                     (record["user_id"],),
                 ).fetchone()
+            with connect() as db:
+                record_activity(db, user["id"], "auth.login.success", {"method": "email_verification"})
             self.send_json(
                 200,
                 {"ok": True, "message": "Email verified successfully.", "user": {
@@ -1190,6 +1688,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "UPDATE account_tokens SET used_at=? WHERE user_id=? AND purpose='reset_password' AND used_at IS NULL",
                     (now, record["user_id"]),
                 )
+                record_activity(db, record["user_id"], "account.password_reset", {})
             self.send_json(200, {
                 "ok": True,
                 "message": "Your password has been reset. You can now sign in with your new password.",
@@ -1221,6 +1720,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "error": "Please verify your email address before signing in.",
                 })
                 return
+            with connect() as db:
+                record_activity(db, user["id"], "auth.login.success", {"method": "email"})
             self.send_json(
                 200,
                 {"ok": True, "user": {"id": user["id"], "email": user["email"], "display_name": user["display_name"]}},
@@ -1229,6 +1730,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/auth/logout":
+            session_user_id = self.user_id()
+            if session_user_id:
+                with connect() as db:
+                    record_activity(db, session_user_id, "auth.logout", {})
             self.send_json(200, {"ok": True}, self.send_cookie("", clear=True))
             return
 
@@ -1291,6 +1796,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     """,
                     (user_id, problem_id, result, skill, updated, now_iso()),
                 )
+                record_activity(
+                    db, user_id, "problem.solved" if result == "solved" else "problem.attempted",
+                    {"problem_id": problem_id, "skill": skill},
+                )
                 db.commit()
                 profile = profile_payload(user_id, db)
             self.send_json(201, {"ok": True, "skill": skill, "rating": updated, "profile": profile})
@@ -1327,20 +1836,27 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 reports = json.loads(requests_file.read_text(encoding="utf-8")) if requests_file.exists() else []
                 if not isinstance(reports, list) or len(reports) >= 10000:
                     reports = []
+                reporter_user_id = self.user_id()
                 report = {
                     **cleaned,
                     "issue_type": issue_type,
                     "created_at": now_iso(),
                     "status": "PENDING",
+                    "reporter_user_id": int(reporter_user_id) if reporter_user_id else None,
                 }
                 reports.append(report)
                 temporary = requests_file.with_suffix(".tmp")
                 temporary.write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
                 temporary.replace(requests_file)
+                if reporter_user_id:
+                    with connect() as db:
+                        record_activity(db, reporter_user_id, "feedback.submitted", {
+                            "problem_id": cleaned["problem_id"], "issue_type": issue_type,
+                        })
             except (OSError, json.JSONDecodeError):
                 self.send_json(500, {"ok": False, "error": "Unable to save report"})
                 return
-            self.send_json(201, {"ok": True, "report": report})
+            self.send_json(201, {"ok": True, "report": {key: value for key, value in report.items() if key != "reporter_user_id"}})
             return
 
         self.send_json(404, {"ok": False, "error": "Not found"})

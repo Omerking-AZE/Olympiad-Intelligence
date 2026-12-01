@@ -242,6 +242,33 @@ def init_db():
 
             CREATE INDEX IF NOT EXISTS idx_visitor_locations_expires
                 ON visitor_locations(expires_at);
+
+            CREATE TABLE IF NOT EXISTS activity_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                event_type TEXT NOT NULL,
+                details_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS admin_audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                action TEXT NOT NULL,
+                target_type TEXT,
+                target_id TEXT,
+                details_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_activity_events_user_created
+                ON activity_events(user_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_activity_events_type_created
+                ON activity_events(event_type, created_at);
+            CREATE INDEX IF NOT EXISTS idx_admin_audit_created
+                ON admin_audit_log(created_at);
+            CREATE INDEX IF NOT EXISTS idx_admin_audit_target
+                ON admin_audit_log(target_type, target_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_account_tokens_user_purpose_created
                 ON account_tokens(user_id, purpose, created_at);
             CREATE INDEX IF NOT EXISTS idx_problems_domain ON problems(domain);
