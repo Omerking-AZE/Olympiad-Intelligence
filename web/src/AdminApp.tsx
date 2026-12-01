@@ -148,7 +148,9 @@ export default function AdminApp() {
   const loadOverview = useCallback(async () => {
     setOverviewBusy(true);
     setOverviewError("");
-    try {\n      const result = await api<Overview>("/api/admin/overview");\n      setOverview(result);\n      setReportCounts((current) => ({ ...current, PENDING: result.metrics.pending_reports ?? current.PENDING ?? 0 }));\n    }
+      const result = await api<Overview>("/api/admin/overview");
+      setOverview(result);
+      setReportCounts((current) => ({ ...current, PENDING: result.metrics.pending_reports ?? current.PENDING ?? 0 }));
     catch (reason) { setOverviewError(reason instanceof Error ? reason.message : "Dashboard data could not be loaded."); }
     finally { setOverviewBusy(false); }
   }, []);
