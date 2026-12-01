@@ -177,7 +177,10 @@ def init_db():
                 created_at TEXT NOT NULL,
                 email_verified INTEGER NOT NULL DEFAULT 1,
                 session_version INTEGER NOT NULL DEFAULT 0,
-                google_sub TEXT
+                google_sub TEXT,
+                bio TEXT NOT NULL DEFAULT '',
+                avatar_data TEXT,
+                show_solved_on_card INTEGER NOT NULL DEFAULT 1
             );
 
             CREATE TABLE IF NOT EXISTS account_tokens (
@@ -296,6 +299,12 @@ def init_db():
             )
         if "google_sub" not in user_columns:
             db.execute("ALTER TABLE users ADD COLUMN google_sub TEXT")
+        if "bio" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''")
+        if "avatar_data" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN avatar_data TEXT")
+        if "show_solved_on_card" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN show_solved_on_card INTEGER NOT NULL DEFAULT 1")
         db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub_unique "
             "ON users(google_sub) WHERE google_sub IS NOT NULL"
