@@ -636,10 +636,16 @@ class PlatformHandler(BaseHTTPRequestHandler):
         return user_id
 
     def send_csv(self, filename, headings, rows):
+        def safe_cell(value):
+            if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+                return "'" + value
+            return value
+
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(headings)
-        writer.writerows(rows)
+        for row in rows:
+            writer.writerow([safe_cell(value) for value in row])
         body = buffer.getvalue().encode("utf-8-sig")
         self.send_response(200)
         self.send_header("Content-Type", "text/csv; charset=utf-8")
@@ -964,7 +970,11 @@ class PlatformHandler(BaseHTTPRequestHandler):
             try:
                 with connect() as db:
                     db.execute("SELECT 1").fetchone()
-                    integrity = db.execute("PRAGMA quick_check").fetchone()[0]
+                    integrity = (
+                        "managed"
+                        if os.getenv("TURSO_DATABASE_URL")
+                        else db.execute("PRAGMA quick_check").fetchone()[0]
+                    )
                     tables = {row["name"] for row in db.execute(
                         "SELECT name FROM sqlite_master WHERE type='table'"
                     ).fetchall()}
@@ -976,7 +986,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 self.send_json(200, {
                     "checked_at": now_iso(),
                     "database": "connected",
-                    "database_integrity": "ok" if str(integrity).lower() == "ok" else "warning",
+                    "database_integrity": (
+                        "managed" if str(integrity).lower() == "managed"
+                        else "ok" if str(integrity).lower() == "ok" else "warning"
+                    ),
                     "database_engine": "Turso libSQL" if os.getenv("TURSO_DATABASE_URL") else "SQLite",
                     "database_size_bytes": DB_PATH.stat().st_size if DB_PATH.exists() else None,
                     "feedback_store": "available" if not feedback_file.exists() or feedback_file.is_file() else "warning",
@@ -1006,7 +1019,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     """
                 ).fetchall()
             self.send_csv("oi-users.csv",
-                ["User ID", "Email", "Display name", "Verified", "Registered", "Last login", "Recorded problems", "Solved"],
+                ["User ID", "Email", "Display name", "Verified", "Registered", "Sign-in provider", "Last login", "Recorded problems", "Solved"],
                 [[row[i] for i in range(9)] for row in rows])
             return
 
