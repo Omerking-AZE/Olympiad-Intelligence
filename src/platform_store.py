@@ -180,7 +180,8 @@ def init_db():
                 google_sub TEXT,
                 bio TEXT NOT NULL DEFAULT '',
                 avatar_data TEXT,
-                show_solved_on_card INTEGER NOT NULL DEFAULT 1
+                show_solved_on_card INTEGER NOT NULL DEFAULT 1,
+                location_sharing_enabled INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS account_tokens (
@@ -237,6 +238,7 @@ def init_db():
             CREATE TABLE IF NOT EXISTS visitor_locations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 share_id_hash TEXT NOT NULL UNIQUE,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
                 latitude REAL NOT NULL,
                 longitude REAL NOT NULL,
                 shared_at TEXT NOT NULL,
@@ -305,6 +307,14 @@ def init_db():
             db.execute("ALTER TABLE users ADD COLUMN avatar_data TEXT")
         if "show_solved_on_card" not in user_columns:
             db.execute("ALTER TABLE users ADD COLUMN show_solved_on_card INTEGER NOT NULL DEFAULT 1")
+        if "location_sharing_enabled" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN location_sharing_enabled INTEGER NOT NULL DEFAULT 0")
+        visitor_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(visitor_locations)").fetchall()
+        }
+        if "user_id" not in visitor_columns:
+            db.execute("ALTER TABLE visitor_locations ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE SET NULL")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_visitor_locations_user ON visitor_locations(user_id)")
         db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub_unique "
             "ON users(google_sub) WHERE google_sub IS NOT NULL"
