@@ -774,7 +774,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             })
             return
 
-        user_detail_match = re.fullmatch(r"/api/admin/users/(\\d+)", path)
+        user_detail_match = re.fullmatch(r"/api/admin/users/(\d+)", path)
         if user_detail_match:
             admin_id = self.require_admin()
             if admin_id is None:
