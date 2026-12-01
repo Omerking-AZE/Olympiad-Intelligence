@@ -861,7 +861,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "overview" || requested === "practice" || requested === "card"
+    return requested === "overview" || requested === "practice" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "overview";
   });
@@ -894,9 +894,18 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
       <nav className="oi-platform-nav" aria-label={t("Workspace")}>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
+        <button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")} type="button">{t("Profile")}</button>
         <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">{t("My card")}</button>
+        <button className={tab==="settings"?"active":""} onClick={()=>setTab("settings")} type="button">{t("Settings")}</button>
       </nav>
-      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div><LanguageSwitcher closeDelayMs={350} /><button type="button" onClick={logout}>{t("Log out ↗")}</button></div>
+      <div className="oi-platform-user">
+        <button type="button" className="oi-user-avatar-button" onClick={()=>setTab("profile")} aria-label={t("Open profile")}>
+          {profile?.avatar_data ? <img src={profile.avatar_data} alt="" /> : <span>{user.display_name.trim().charAt(0).toUpperCase() || "∑"}</span>}
+        </button>
+        <div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div>
+        <LanguageSwitcher closeDelayMs={350} />
+        <button type="button" onClick={logout}>{t("Log out ↗")}</button>
+      </div>
     </header>
     <div className="oi-platform-content">
       {tab==="overview"&&profile&&<section className="oi-overview-page">
@@ -916,8 +925,10 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
         <div className="oi-profile-footnote"><span>✦</span><p>{t("Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.")}</p></div>
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
+      {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
-      <LocationShareCard />
+      {tab==="settings"&&profile&&<ProfileSettings profile={profile} onProfileUpdated={(updated)=>{setProfile(updated);setUser(current=>current?{...current,display_name:updated.student_name}:current);}}/>}
+      <LocationShareCard managed />
       {error&&<div className="oi-inline-error">{t(error)}</div>}
     </div>
     <footer className="oi-platform-footer"><strong>OLYMPIAD INTELLIGENCE</strong><span>{t("Personal practice · Mathematical thinking · Progress over time")}</span><span>{user.email}</span></footer>
