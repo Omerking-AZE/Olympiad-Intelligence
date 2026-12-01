@@ -460,7 +460,7 @@ export default function AdminApp() {
             {audit.length === 0 ? <EmptyState>No administrator actions have been recorded yet. Future report reviews and admin operations will appear here.</EmptyState> : <div className="oi-admin-activity-list">
               {audit.map((item) => <div className="oi-admin-activity-item" key={item.id}><span className="oi-admin-activity-marker">✓</span><div><b>{titleCase(item.action)}</b><small>{item.admin_name || "Admin"} · {item.admin_email || "Unknown"} · {item.target_type || "platform"} {item.target_id ? `#${item.target_id}` : ""}</small><small>{Object.entries(item.details).map(([key, value]) => `${titleCase(key)}: ${String(value)}`).join(" · ")}</small></div><time>{formatDate(item.created_at)}</time></div>)}
             </div>}
-            <div className="oi-admin-pagination"><span>Immutable event history</span><div><button disabled={auditPage <= 1} onClick={() => setAuditPage((p) => p - 1)}>← Previous</button><button disabled={auditPage >= auditPages} onClick={() => setAuditPage((p) => p + 1)}>Next →</button></div></div>
+            <div className="oi-admin-pagination"><span>Recorded administrator actions</span><div><button disabled={auditPage <= 1} onClick={() => setAuditPage((p) => p - 1)}>← Previous</button><button disabled={auditPage >= auditPages} onClick={() => setAuditPage((p) => p + 1)}>Next →</button></div></div>
           </article>
         </section>}
 
