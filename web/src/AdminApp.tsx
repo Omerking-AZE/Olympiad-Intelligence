@@ -146,6 +146,7 @@ export default function AdminApp() {
   const [systemError, setSystemError] = useState("");
 
   const loadOverview = useCallback(async () => {
+    await Promise.resolve();
     setOverviewBusy(true);
     setOverviewError("");
     try {
@@ -157,6 +158,7 @@ export default function AdminApp() {
   }, []);
 
   const loadUsers = useCallback(async () => {
+    await Promise.resolve();
     setUsersBusy(true); setUsersError("");
     try {
       const params = new URLSearchParams({ page: String(usersPage), per_page: "25", status: userFilter });
@@ -168,6 +170,7 @@ export default function AdminApp() {
   }, [usersPage, userFilter, appliedSearch]);
 
   const loadActivity = useCallback(async () => {
+    await Promise.resolve();
     setActivityBusy(true); setActivityError("");
     try {
       const result = await api<{ events: ActivityItem[] } & PageInfo>("/api/admin/activity?page=" + activityPage + "&per_page=50");
@@ -177,6 +180,7 @@ export default function AdminApp() {
   }, [activityPage]);
 
   const loadReports = useCallback(async () => {
+    await Promise.resolve();
     setReportsBusy(true); setReportsError("");
     try {
       const result = await api<{ reports: ReportItem[]; status_counts: Record<string, number> }>("/api/admin/reports?status=" + reportFilter);
@@ -193,6 +197,7 @@ export default function AdminApp() {
   }, [reportFilter]);
 
   const loadAudit = useCallback(async () => {
+    await Promise.resolve();
     setAuditBusy(true); setAuditError("");
     try {
       const result = await api<{ events: AuditItem[] } & PageInfo>("/api/admin/audit?page=" + auditPage);
@@ -202,6 +207,7 @@ export default function AdminApp() {
   }, [auditPage]);
 
   const loadSystem = useCallback(async () => {
+    await Promise.resolve();
     setSystemBusy(true); setSystemError("");
     try { setSystem(await api<SystemHealth>("/api/admin/system")); }
     catch (reason) { setSystemError(reason instanceof Error ? reason.message : "System checks could not be loaded."); }
@@ -236,14 +242,22 @@ export default function AdminApp() {
   }, [phase, tab, loadOverview, loadUsers, loadActivity, loadReports, loadAudit, loadSystem]);
 
   useEffect(() => {
-    if (phase !== "ready" || tab !== "users" || selectedUser === null) { setUserDetail(null); return; }
+    if (phase !== "ready" || tab !== "users" || selectedUser === null) return;
     let active = true;
-    setDetailBusy(true);
-    api<UserDetail>("/api/admin/users/" + selectedUser).then((result) => {
-      if (active) setUserDetail(result);
-    }).catch((reason) => {
-      if (active) setUsersError(reason instanceof Error ? reason.message : "Account details could not be loaded.");
-    }).finally(() => { if (active) setDetailBusy(false); });
+    const loadDetail = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setDetailBusy(true);
+      try {
+        const result = await api<UserDetail>("/api/admin/users/" + selectedUser);
+        if (active) setUserDetail(result);
+      } catch (reason) {
+        if (active) setUsersError(reason instanceof Error ? reason.message : "Account details could not be loaded.");
+      } finally {
+        if (active) setDetailBusy(false);
+      }
+    };
+    void loadDetail();
     return () => { active = false; };
   }, [phase, tab, selectedUser]);
 
@@ -380,7 +394,7 @@ export default function AdminApp() {
           <article className="oi-admin-panel oi-admin-table-panel">
             <div className="oi-admin-panel-heading"><div><span className="oi-admin-kicker">REGISTERED MEMBERS</span><h2>{usersTotal.toLocaleString()} accounts</h2></div><span className="oi-admin-table-meta">{usersBusy ? "Loading…" : `Page ${usersPage} of ${usersPages}`}</span></div>
             <div className="oi-admin-table-wrap"><table className="oi-admin-table"><thead><tr><th>Account</th><th>Status</th><th>Provider</th><th>Problems</th><th>Last login</th><th>Registered</th></tr></thead><tbody>
-              {users.map((item) => <tr key={item.id} onClick={() => setSelectedUser(item.id)} className="oi-admin-clickable-row">
+              {users.map((item) => <tr key={item.id} onClick={() => { setUserDetail(null); setSelectedUser(item.id); }} className="oi-admin-clickable-row">
                 <td><b>{item.display_name}</b><small>{item.email} · #{item.id}</small></td>
                 <td><StatusPill positive={item.email_verified}>{item.email_verified ? "Verified" : "Unverified"}</StatusPill>{item.is_admin && <small className="oi-admin-admin-label">ADMIN</small>}</td>
                 <td>{item.auth_provider}</td><td>{item.solved_problems}/{item.recorded_problems} solved</td>
@@ -394,7 +408,7 @@ export default function AdminApp() {
             <section className="oi-admin-user-drawer" role="dialog" aria-modal="true" aria-label="User profile" onClick={(event) => event.stopPropagation()}>
               <div className="oi-admin-drawer-head"><div><span className="oi-admin-kicker">STUDENT ACCOUNT · #{selectedUser}</span><h2>{userDetail?.user.display_name || (detailBusy ? "Loading account…" : "Account details")}</h2></div><button type="button" onClick={() => setSelectedUser(null)} aria-label="Close account details">×</button></div>
               {detailBusy && <EmptyState>Loading student profile…</EmptyState>}
-              {userDetail && <>
+              {userDetail && userDetail.user.id === selectedUser && <>
                 <div className="oi-admin-user-identity"><b>{userDetail.user.email}</b><span>{userDetail.user.email_verified ? "Verified" : "Unverified"} · {userDetail.user.auth_provider} sign-in · Joined {formatDate(userDetail.user.created_at)}</span></div>
                 <div className="oi-admin-user-stats">
                   <div><small>Rating</small><b>{userDetail.profile.overall_rating}</b></div><div><small>Tier</small><b>{userDetail.profile.tier}</b></div>
