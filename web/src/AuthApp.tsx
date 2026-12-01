@@ -720,11 +720,14 @@ function ProfileSettings({ profile, onProfileUpdated }: {
       onProfileUpdated(updated);
       setSuccess(locationEnabled ? t("Location sharing has been turned off.") : t("Location sharing has been turned on."));
     } catch (reason) {
-      const message = reason instanceof GeolocationPositionError
-        ? reason.code === reason.PERMISSION_DENIED
-          ? "Location access is blocked in your browser settings. Nothing was shared."
-          : "Your approximate location is unavailable right now."
-        : reason instanceof Error ? reason.message : "Location settings could not be updated.";
+      const geoCode = typeof reason === "object" && reason !== null && "code" in reason
+        ? Number((reason as { code: number }).code)
+        : 0;
+      const message = geoCode === 1
+        ? "Location access is blocked in your browser settings. Nothing was shared."
+        : geoCode === 2 || geoCode === 3
+          ? "Your approximate location is unavailable right now."
+          : reason instanceof Error ? reason.message : "Location settings could not be updated.";
       setError(t(message));
     } finally {
       setLocationBusy(false);
