@@ -27,6 +27,12 @@ export type StudentIntelligence = {
   student_id?: string;
   is_demo?: boolean;
   student_name: string;
+  email?: string;
+  bio?: string;
+  avatar_data?: string | null;
+  show_solved_on_card?: boolean;
+  location_sharing_enabled?: boolean;
+  created_at?: string;
   overall_rating: number;
   tier: string;
   problems_attempted: number;
