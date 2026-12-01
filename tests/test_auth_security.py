@@ -329,6 +329,67 @@ class TestAccountSecurity(unittest.TestCase):
             }
         self.assertIn("visitor_locations", tables)
 
+    def test_activity_and_admin_audit_tables_are_created(self):
+        with connect() as db:
+            tables = {
+                row["name"] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+        self.assertIn("activity_events", tables)
+        self.assertIn("admin_audit_log", tables)
+
+    def test_activity_events_store_structured_minimal_details(self):
+        with connect() as db:
+            user = db.execute(
+                "SELECT id FROM users WHERE email=?",
+                ("existing@example.com",),
+            ).fetchone()
+            app_server.record_activity(
+                db, user["id"], "problem.solved",
+                {"problem_id": "demo-001", "skill": "algebra"},
+            )
+            event = db.execute(
+                """
+                SELECT user_id, event_type, details_json
+                FROM activity_events
+                WHERE user_id=? AND event_type='problem.solved'
+                ORDER BY id DESC LIMIT 1
+                """,
+                (user["id"],),
+            ).fetchone()
+        self.assertEqual(event["event_type"], "problem.solved")
+        self.assertEqual(event["user_id"], user["id"])
+        self.assertEqual(json.loads(event["details_json"]), {
+            "problem_id": "demo-001", "skill": "algebra",
+        })
+
+    def test_admin_audit_event_is_persisted(self):
+        with connect() as db:
+            user = db.execute(
+                "SELECT id FROM users WHERE email=?",
+                ("existing@example.com",),
+            ).fetchone()
+            app_server.record_admin_audit(
+                db, user["id"], "report.status_updated", "report", 17,
+                {"status": "RESOLVED"},
+            )
+            event = db.execute(
+                """
+                SELECT action, target_type, target_id, details_json
+                FROM admin_audit_log ORDER BY id DESC LIMIT 1
+                """
+            ).fetchone()
+        self.assertEqual(event["action"], "report.status_updated")
+        self.assertEqual(event["target_type"], "report")
+        self.assertEqual(event["target_id"], "17")
+        self.assertEqual(json.loads(event["details_json"]), {"status": "RESOLVED"})
+
+    def test_admin_user_detail_route_matches_numeric_ids(self):
+        match = app_server.re.fullmatch(r"/api/admin/users/(\\d+)", "/api/admin/users/42")
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), "42")
+
 
 if __name__ == "__main__":
     unittest.main()
