@@ -59,6 +59,8 @@ function readShareId(): string {
   }
 }
 
+// Shared consent helpers are imported by AuthApp; these exports are utilities, not components.
+// eslint-disable-next-line react-refresh/only-export-components
 export function hasLegacyLocationConsent(): boolean {
   try {
     return window.localStorage.getItem(CONSENT_KEY) === "yes" && Boolean(readShareId());
@@ -67,6 +69,7 @@ export function hasLegacyLocationConsent(): boolean {
   }
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export async function revokeLegacyLocationShare(): Promise<void> {
   const shareId = readShareId();
   if (shareId) {
