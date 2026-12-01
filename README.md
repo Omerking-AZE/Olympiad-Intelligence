@@ -26,7 +26,7 @@ The site supports eight interface languages. Language choice is saved in the bro
 | English | [olympiad-intelligence.vercel.app/en](https://olympiad-intelligence.vercel.app/en) |
 | Español | [olympiad-intelligence.vercel.app/es](https://olympiad-intelligence.vercel.app/es) |
 | Türkçe | [olympiad-intelligence.vercel.app/tr](https://olympiad-intelligence.vercel.app/tr) |
-| Azərbaycanca | [olympiad-intelligence.vercel.app/az](https://olympiad-intelligence.vercel.app/az) |
+| Azərbaycan dili | [olympiad-intelligence.vercel.app/az](https://olympiad-intelligence.vercel.app/az) |
 | 中文 | [olympiad-intelligence.vercel.app/zh](https://olympiad-intelligence.vercel.app/zh) |
 | Русский | [olympiad-intelligence.vercel.app/ru](https://olympiad-intelligence.vercel.app/ru) |
 | Français | [olympiad-intelligence.vercel.app/fr](https://olympiad-intelligence.vercel.app/fr) |
