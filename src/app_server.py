@@ -372,6 +372,7 @@ def resolve_google_account(identity):
                     (email, display_name, salt, digest, now_iso(), subject),
                 )
                 user_id = int(cursor.lastrowid)
+                record_activity(db, user_id, "account.created", {"provider": "google"})
                 db.executemany(
                     "INSERT INTO skill_ratings(user_id, skill_key, rating) VALUES (?, ?, 55)",
                     [(user_id, skill) for skill in SKILL_KEYS],
@@ -1348,6 +1349,51 @@ class PlatformHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": True})
             return
 
+        if path == "/api/admin/reports/update":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                report_id = int(payload.get("report_id"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid report ID is required."})
+                return
+            status = str(payload.get("status", "")).strip().upper()
+            note = str(payload.get("admin_note", "")).strip()
+            if status not in {"PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"} or len(note) > 1000:
+                self.send_json(400, {"ok": False, "error": "Invalid report status or note."})
+                return
+            requests_file = DATA_DIR / "feedback" / "edit_requests.json"
+            try:
+                reports = json.loads(requests_file.read_text(encoding="utf-8")) if requests_file.exists() else []
+                if not isinstance(reports, list) or report_id < 0 or report_id >= len(reports) or not isinstance(reports[report_id], dict):
+                    self.send_json(404, {"ok": False, "error": "Report not found."})
+                    return
+                report = reports[report_id]
+                report["status"] = status
+                report["admin_note"] = note
+                report["reviewed_by"] = int(admin_id)
+                report["reviewed_at"] = now_iso()
+                requests_file.parent.mkdir(parents=True, exist_ok=True)
+                temporary = requests_file.with_suffix(".tmp")
+                temporary.write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
+                temporary.replace(requests_file)
+            except (OSError, json.JSONDecodeError):
+                self.send_json(500, {"ok": False, "error": "Unable to update the report."})
+                return
+            with connect() as db:
+                record_admin_audit(
+                    db, admin_id, "report.status_updated", "report", report_id,
+                    {"status": status},
+                )
+                if report.get("reporter_user_id"):
+                    record_activity(
+                        db, report["reporter_user_id"], "feedback.status_updated",
+                        {"report_id": report_id, "status": status},
+                    )
+            self.send_json(200, {"ok": True, "report_id": report_id, "status": status})
+            return
+
         if path == "/api/auth/google":
             client_id = google_client_id()
             if not client_id:
@@ -1386,6 +1432,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 })
                 return
 
+            with connect() as db:
+                record_activity(db, user["id"], "auth.login.google", {})
             self.send_json(
                 200,
                 {
@@ -1435,6 +1483,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "INSERT INTO skill_ratings(user_id, skill_key, rating) VALUES (?, ?, 55)",
                         [(user_id, skill) for skill in SKILL_KEYS],
                     )
+                    record_activity(db, user_id, "account.created", {"provider": "email"})
                     token = issue_account_token(db, user_id, "verify_email", ACCOUNT_LINK_TOKEN_SECONDS)
                 except sqlite3.IntegrityError:
                     self.send_json(409, {"ok": False, "error": "An account with that email already exists."})
@@ -1485,6 +1534,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "SELECT id, email, display_name, session_version FROM users WHERE id=?",
                     (record["user_id"],),
                 ).fetchone()
+            with connect() as db:
+                record_activity(db, user["id"], "auth.login.success", {"method": "email_verification"})
             self.send_json(
                 200,
                 {"ok": True, "message": "Email verified successfully.", "user": {
@@ -1584,6 +1635,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "UPDATE account_tokens SET used_at=? WHERE user_id=? AND purpose='reset_password' AND used_at IS NULL",
                     (now, record["user_id"]),
                 )
+                record_activity(db, record["user_id"], "account.password_reset", {})
             self.send_json(200, {
                 "ok": True,
                 "message": "Your password has been reset. You can now sign in with your new password.",
@@ -1615,6 +1667,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "error": "Please verify your email address before signing in.",
                 })
                 return
+            with connect() as db:
+                record_activity(db, user["id"], "auth.login.success", {"method": "email"})
             self.send_json(
                 200,
                 {"ok": True, "user": {"id": user["id"], "email": user["email"], "display_name": user["display_name"]}},
@@ -1623,6 +1677,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/auth/logout":
+            session_user_id = self.user_id()
+            if session_user_id:
+                with connect() as db:
+                    record_activity(db, session_user_id, "auth.logout", {})
             self.send_json(200, {"ok": True}, self.send_cookie("", clear=True))
             return
 
@@ -1685,6 +1743,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     """,
                     (user_id, problem_id, result, skill, updated, now_iso()),
                 )
+                record_activity(
+                    db, user_id, "problem.solved" if result == "solved" else "problem.attempted",
+                    {"problem_id": problem_id, "skill": skill},
+                )
                 db.commit()
                 profile = profile_payload(user_id, db)
             self.send_json(201, {"ok": True, "skill": skill, "rating": updated, "profile": profile})
@@ -1721,16 +1783,23 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 reports = json.loads(requests_file.read_text(encoding="utf-8")) if requests_file.exists() else []
                 if not isinstance(reports, list) or len(reports) >= 10000:
                     reports = []
+                reporter_user_id = self.user_id()
                 report = {
                     **cleaned,
                     "issue_type": issue_type,
                     "created_at": now_iso(),
                     "status": "PENDING",
+                    "reporter_user_id": int(reporter_user_id) if reporter_user_id else None,
                 }
                 reports.append(report)
                 temporary = requests_file.with_suffix(".tmp")
                 temporary.write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
                 temporary.replace(requests_file)
+                if reporter_user_id:
+                    with connect() as db:
+                        record_activity(db, reporter_user_id, "feedback.submitted", {
+                            "problem_id": cleaned["problem_id"], "issue_type": issue_type,
+                        })
             except (OSError, json.JSONDecodeError):
                 self.send_json(500, {"ok": False, "error": "Unable to save report"})
                 return
