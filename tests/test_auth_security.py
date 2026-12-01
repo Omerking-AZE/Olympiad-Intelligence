@@ -386,7 +386,7 @@ class TestAccountSecurity(unittest.TestCase):
         self.assertEqual(json.loads(event["details_json"]), {"status": "RESOLVED"})
 
     def test_admin_user_detail_route_matches_numeric_ids(self):
-        match = app_server.re.fullmatch(r"/api/admin/users/(\\d+)", "/api/admin/users/42")
+        match = app_server.re.fullmatch(r"/api/admin/users/(\d+)", "/api/admin/users/42")
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), "42")
 
