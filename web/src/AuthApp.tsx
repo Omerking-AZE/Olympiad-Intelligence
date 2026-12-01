@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
-import { LocationShareCard } from "./VisitorLocation";
+import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
 type User = { id: number; email: string; display_name: string };
@@ -14,7 +14,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean };
-type Tab = "overview" | "practice" | "card";
+type Tab = "overview" | "practice" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -62,17 +62,20 @@ async function downloadCard(profile: StudentIntelligence) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">' +
     '<defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="' + colors[0] + '"/><stop offset="1" stop-color="' + colors[1] +
     '"/></linearGradient><pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M0 0H36M0 0V36" stroke="' +
-    colors[2] + '" stroke-opacity=".11" fill="none"/></pattern></defs><rect x="18" y="18" width="864" height="1164" rx="48" fill="url(#bg)" stroke="' +
+    colors[2] + '" stroke-opacity=".11" fill="none"/></pattern><clipPath id="avatarClip"><circle cx="450" cy="285" r="142"/></clipPath></defs><rect x="18" y="18" width="864" height="1164" rx="48" fill="url(#bg)" stroke="' +
     colors[2] + '" stroke-width="6"/><rect x="34" y="34" width="832" height="1132" rx="36" fill="url(#grid)"/><circle cx="450" cy="285" r="150" fill="none" stroke="' +
-    colors[2] + '" stroke-width="3"/><text x="450" y="82" fill="' + colors[2] +
+    colors[2] + '" stroke-width="3"/>' +
+    (profile.avatar_data ? '<image href="' + xml(profile.avatar_data) + '" x="308" y="143" width="284" height="284" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)"/>' : '<text x="450" y="330" fill="' + colors[2] + '" font-size="125" text-anchor="middle">∑</text>') +
+    '<text x="450" y="82" fill="' + colors[2] +
     '" text-anchor="middle" font-size="26" letter-spacing="7">OLYMPIAD INTELLIGENCE</text><text x="120" y="250" fill="' + colors[2] +
     '" font-size="50" font-weight="800">' + rating + '</text><text x="120" y="291" fill="#fff" font-size="22" letter-spacing="3">OVR</text>' +
     '<text x="450" y="505" fill="#fff" font-size="48" text-anchor="middle" font-weight="800">' + xml(profile.student_name || "Olympiad Student") +
     '</text><text x="450" y="552" fill="' + colors[2] + '" font-size="26" text-anchor="middle" letter-spacing="5">' + tier +
     ' MATHEMATICS CARD</text><text x="115" y="680" fill="' + colors[2] + '" font-size="23" letter-spacing="5">SKILL PROFILE</text>' +
-    stats + '<path d="M115 1070H785" stroke="' + colors[2] + '" opacity=".55"/><text x="450" y="1115" fill="#fff" opacity=".82" font-size="20" text-anchor="middle">' +
-    profile.problems_solved + ' solved · ' + profile.problems_attempted + ' attempted</text><text x="450" y="1150" fill="' + colors[2] +
-    '" font-size="15" text-anchor="middle" letter-spacing="3">PERSONAL PRACTICE PROFILE</text></svg>';
+    stats + '<path d="M115 1070H785" stroke="' + colors[2] + '" opacity=".55"/>' +
+    (profile.show_solved_on_card === false ? '' : '<text x="450" y="1115" fill="#fff" opacity=".82" font-size="20" text-anchor="middle">' + profile.problems_solved + ' solved · </text>') +
+    '<text x="450" y="1150" fill="' + colors[2] +
+    '" font-size="15" text-anchor="middle" letter-spacing="3">PERSONAL PRACTICE PROFILE · ' + profile.problems_attempted + ' ATTEMPTS</text></svg>';
   const svgUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
   try {
     const image = new Image();
@@ -476,14 +479,298 @@ function PlayerCard({ profile, onDownload }: { profile: StudentIntelligence; onD
       <button className="oi-primary-cta compact" type="button" onClick={onDownload}>↓ {t("Download card")}</button></div>
     <div className={"oi-fifa-card tier-" + tier.toLowerCase()}>
       <div className="oi-fifa-topline"><span>✦ OLYMPIAD INTELLIGENCE</span><span>{tier}</span></div>
-      <div className="oi-fifa-main"><div className="oi-fifa-rating"><strong>{rating}</strong><span>OVR</span></div><div className="oi-fifa-emblem">∑</div></div>
+      <div className="oi-fifa-main"><div className="oi-fifa-rating"><strong>{rating}</strong><span>OVR</span></div><div className="oi-fifa-emblem">{profile.avatar_data ? <img src={profile.avatar_data} alt={t("Profile photo")} /> : <span>∑</span>}</div></div>
       <h3>{profile.student_name}</h3><div className="oi-fifa-subtitle">{t("MATHEMATICS · PERSONAL PROFILE")}</div><div className="oi-fifa-divider"/>
       <div className="oi-fifa-stats">{SKILLS.map(([key,code,label])=><div key={key}><span>{code}</span><strong>{Math.round(profile.skill_ratings?.[key] ?? 55)}</strong><small>{t(label)}</small></div>)}</div>
-      <div className="oi-fifa-bottom"><span>{profile.problems_solved} {t("SOLVED")}</span><span>{profile.problems_attempted} {t("ATTEMPTS")}</span></div>
+      <div className="oi-fifa-bottom">{profile.show_solved_on_card !== false && <span>{profile.problems_solved} {t("SOLVED")}</span>}<span>{profile.problems_attempted} {t("ATTEMPTS")}</span></div>
     </div>
     <div className="oi-card-note"><strong>{t("About this rating")}</strong><p>{t("Your overall rating is a personal practice index based on your eight skill areas. It is not an official contest score or a comparison with other students.")}</p></div>
     <button className="oi-secondary-cta oi-card-expand" onClick={()=>setExpanded(v=>!v)} type="button">{expanded ? t("Hide card details −") : t("How the card is calculated +")}</button>
     {expanded && <div className="oi-card-note"><p>{t("New accounts begin with a neutral baseline. Recording a problem as solved or attempted updates the corresponding domain rating. Repeated submissions of the same problem are prevented so one task cannot inflate your score indefinitely.")}</p></div>}
+  </section>;
+}
+
+
+type ProfileProblem = {
+  problem_id: string;
+  title: string;
+  result: "solved" | "attempted";
+  skill: string;
+  rating_after: number;
+  domain: string | null;
+  competition: string | null;
+  country: string | null;
+  difficulty_score: number;
+  created_at: string;
+};
+
+function formatProfileDate(value?: string) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+}
+
+async function prepareAvatar(file: File): Promise<string> {
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+    throw new Error("Use a PNG, JPEG or WebP image.");
+  }
+  if (file.size > 6 * 1024 * 1024) {
+    throw new Error("Choose an image smaller than 6 MB.");
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = objectUrl;
+    await image.decode();
+
+    const sourceSize = Math.min(image.naturalWidth, image.naturalHeight);
+    const sourceX = Math.floor((image.naturalWidth - sourceSize) / 2);
+    const sourceY = Math.floor((image.naturalHeight - sourceSize) / 2);
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Image editing is not supported in this browser.");
+    context.drawImage(image, sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
+
+    const encode = (type: string, quality: number) => new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The image could not be prepared.")), type, quality);
+    });
+    let blob = await encode("image/webp", 0.82);
+    if (blob.size > 256 * 1024) blob = await encode("image/jpeg", 0.68);
+    if (blob.size > 256 * 1024) blob = await encode("image/jpeg", 0.48);
+    if (blob.size > 256 * 1024) throw new Error("The compressed image is still too large. Choose a simpler image.");
+
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("The image could not be read."));
+      reader.onerror = () => reject(new Error("The image could not be read."));
+      reader.readAsDataURL(blob);
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function ProfilePage({ profile, onSettings }: { profile: StudentIntelligence; onSettings: () => void }) {
+  const { t } = useLanguage();
+  const [filter, setFilter] = useState<"solved" | "attempted">("solved");
+  const [problems, setProblems] = useState<ProfileProblem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api<{ problems: ProfileProblem[]; total: number }>("/api/profile/problems?result=" + filter + "&limit=100")
+      .then((result) => {
+        if (!active) return;
+        setProblems(result.problems);
+        setTotal(result.total);
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Problem history could not be loaded.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filter]);
+
+  const avatar = profile.avatar_data;
+  return <section className="oi-profile-page">
+    <div className="oi-profile-hero oi-panel">
+      <div className="oi-profile-identity">
+        <div className="oi-profile-avatar-large">
+          {avatar ? <img src={avatar} alt={t("Profile photo")} /> : <span>{profile.student_name.trim().charAt(0).toUpperCase() || "∑"}</span>}
+        </div>
+        <div className="oi-profile-name">
+          <span className="oi-eyebrow">{t("YOUR PROFILE")}</span>
+          <h1>{profile.student_name}</h1>
+          {profile.bio && <p>{profile.bio}</p>}
+          <small>{t("Member since")} {formatProfileDate(profile.created_at)}</small>
+        </div>
+      </div>
+      <button type="button" className="oi-secondary-cta" onClick={onSettings}>{t("Edit profile")} ↗</button>
+    </div>
+
+    <div className="oi-stats-grid oi-profile-stat-grid">
+      <article className="oi-stat-card oi-stat-primary"><span>{t("OVERALL RATING")}</span><strong>{profile.overall_rating}<small> OVR</small></strong><p>{profile.tier}</p></article>
+      <article className="oi-stat-card"><span>{t("PROBLEMS SOLVED")}</span><strong>{profile.problems_solved}</strong><p>{t("Recorded as solved")}</p></article>
+      <article className="oi-stat-card"><span>{t("ATTEMPTS RECORDED")}</span><strong>{profile.problems_attempted}</strong><p>{t("Unique problems")}</p></article>
+      <article className="oi-stat-card"><span>{t("SKILLS MEASURED")}</span><strong>{8 - profile.unknown_skills.length}<small> / 8</small></strong><p>{t("Practice areas")}</p></article>
+    </div>
+
+    <article className="oi-panel oi-profile-history">
+      <div className="oi-panel-heading">
+        <div><span className="oi-eyebrow">{t("YOUR PRACTICE HISTORY")}</span><h2>{t("Recorded problems")}</h2></div>
+        <div className="oi-profile-filter">
+          <button type="button" className={filter === "solved" ? "active" : ""} onClick={() => { setLoading(true); setError(""); setFilter("solved"); }}>{t("Solved")}</button>
+          <button type="button" className={filter === "attempted" ? "active" : ""} onClick={() => { setLoading(true); setError(""); setFilter("attempted"); }}>{t("Attempted")}</button>
+        </div>
+      </div>
+      <div className="oi-profile-history-caption">{total.toLocaleString()} {filter === "solved" ? t("solved problems") : t("attempted problems")}</div>
+      {error && <div className="oi-inline-error">{t(error)}</div>}
+      {loading ? <div className="oi-profile-empty">{t("Loading…")}</div> :
+        problems.length === 0 ? <div className="oi-profile-empty"><span>∑</span><strong>{filter === "solved" ? t("No solved problems yet") : t("No attempted problems yet")}</strong><p>{t("Your recorded practice will appear here.")}</p></div> :
+        <div className="oi-profile-problem-list">
+          {problems.map((problem) => <article className="oi-profile-problem-row" key={problem.problem_id}>
+            <div className="oi-profile-problem-mark">{problem.result === "solved" ? "✓" : "·"}</div>
+            <div className="oi-profile-problem-info">
+              <strong>{problem.title}</strong>
+              <span>{problem.problem_id} · {titleCaseProfile(problem.domain || problem.skill)}{problem.competition ? " · " + problem.competition : ""}</span>
+            </div>
+            <div className="oi-profile-problem-meta"><b>{Math.round(problem.rating_after)}</b><small>{formatProfileDate(problem.created_at)}</small></div>
+          </article>)}
+        </div>
+      }
+    </article>
+  </section>;
+}
+
+function titleCaseProfile(value: string) {
+  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function ProfileSettings({ profile, onProfileUpdated }: {
+  profile: StudentIntelligence;
+  onProfileUpdated: (profile: StudentIntelligence) => void;
+}) {
+  const { t } = useLanguage();
+  const [displayName, setDisplayName] = useState(profile.student_name);
+  const [bio, setBio] = useState(profile.bio || "");
+  const [avatarData, setAvatarData] = useState<string | null>(profile.avatar_data || null);
+  const [avatarChanged, setAvatarChanged] = useState(false);
+  const [showSolved, setShowSolved] = useState(profile.show_solved_on_card !== false);
+  const [locationEnabled, setLocationEnabled] = useState(Boolean(profile.location_sharing_enabled) || hasLegacyLocationConsent());
+  const [saving, setSaving] = useState(false);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const avatarInputId = useId();
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    setSuccess("");
+    try {
+      const body: Record<string, unknown> = {
+        display_name: displayName.trim(),
+        bio: bio.trim(),
+        show_solved_on_card: showSolved,
+      };
+      if (avatarChanged) body.avatar_data = avatarData;
+      const result = await api<{ ok: boolean; profile: StudentIntelligence }>("/api/profile/update", {
+        method: "POST", body: JSON.stringify(body),
+      });
+      onProfileUpdated(result.profile);
+      setAvatarChanged(false);
+      setSuccess(t("Your profile has been saved."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Your profile could not be saved."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function selectAvatar(file?: File) {
+    if (!file) return;
+    setError("");
+    setSuccess("");
+    try {
+      setAvatarData(await prepareAvatar(file));
+      setAvatarChanged(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("The profile photo could not be prepared."));
+    }
+  }
+
+  async function toggleLocationSharing() {
+    if (locationBusy) return;
+    setLocationBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      if (locationEnabled) {
+        await api("/api/profile/location-sharing", {
+          method: "POST", body: JSON.stringify({ enabled: false }),
+        });
+        await revokeLegacyLocationShare();
+        setLocationEnabled(false);
+      } else {
+        if (!("geolocation" in navigator)) throw new Error("This browser does not support location sharing.");
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false, maximumAge: 300000, timeout: 15000,
+          });
+        });
+        await api("/api/profile/location-sharing", {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: true,
+            latitude: Math.round(position.coords.latitude * 10) / 10,
+            longitude: Math.round(position.coords.longitude * 10) / 10,
+          }),
+        });
+        await revokeLegacyLocationShare().catch(() => undefined);
+        setLocationEnabled(true);
+      }
+      const updated = await api<StudentIntelligence>("/api/profile");
+      onProfileUpdated(updated);
+      setSuccess(locationEnabled ? t("Location sharing has been turned off.") : t("Location sharing has been turned on."));
+    } catch (reason) {
+      const geoCode = typeof reason === "object" && reason !== null && "code" in reason
+        ? Number((reason as { code: number }).code)
+        : 0;
+      const message = geoCode === 1
+        ? "Location access is blocked in your browser settings. Nothing was shared."
+        : geoCode === 2 || geoCode === 3
+          ? "Your approximate location is unavailable right now."
+          : reason instanceof Error ? reason.message : "Location settings could not be updated.";
+      setError(t(message));
+    } finally {
+      setLocationBusy(false);
+    }
+  }
+
+  return <section className="oi-settings-page">
+    <div className="oi-section-heading"><div><span className="oi-eyebrow">{t("ACCOUNT PREFERENCES")}</span><h2>{t("Profile settings")}</h2><p>{t("Manage your profile details, Player Card and privacy preferences.")}</p></div></div>
+
+    <form className="oi-panel oi-settings-panel" onSubmit={saveProfile}>
+      <div className="oi-panel-heading"><div><span className="oi-eyebrow">{t("PROFILE IDENTITY")}</span><h2>{t("Your profile")}</h2></div></div>
+      <div className="oi-avatar-editor">
+        <div className="oi-profile-avatar-large">
+          {avatarData ? <img src={avatarData} alt={t("Profile photo")} /> : <span>{displayName.trim().charAt(0).toUpperCase() || "∑"}</span>}
+        </div>
+        <div className="oi-avatar-actions">
+          <strong>{t("Profile photo")}</strong>
+          <p>{t("A square image works best. It will be cropped to a circle on your Player Card.")}</p>
+          <div className="oi-avatar-buttons">
+            <label htmlFor={avatarInputId} className="oi-secondary-cta">{t("Choose photo")}</label>
+            <input id={avatarInputId} type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void selectAvatar(event.target.files?.[0]); event.target.value = ""; }} />
+            {avatarData && <button type="button" className="oi-text-button" onClick={() => { setAvatarData(null); setAvatarChanged(true); }}>{t("Remove photo")}</button>}
+          </div>
+          <small>{t("PNG, JPEG or WebP · up to 256 KB after compression")}</small>
+        </div>
+      </div>
+      <div className="oi-settings-form-grid">
+        <label>{t("Display name")}<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} minLength={2} maxLength={48} required /></label>
+        <label>{t("Email address")}<input value={profile.email || ""} readOnly disabled /><small>{t("Email changes are not available in profile settings.")}</small></label>
+        <label className="oi-settings-full">{t("About me")}<textarea value={bio} onChange={(event) => setBio(event.target.value)} rows={3} maxLength={180} placeholder={t("Write a short introduction…")} /><small>{bio.length}/180</small></label>
+      </div>
+      <label className="oi-settings-checkbox"><input type="checkbox" checked={showSolved} onChange={(event) => setShowSolved(event.target.checked)} /><span><b>{t("Show solved count on Player Card")}</b><small>{t("Turn this off to hide the solved total from your card and its image export.")}</small></span></label>
+      {error && <div className="oi-inline-error" role="alert">{error}</div>}
+      {success && <div className="oi-settings-success" role="status">{success}</div>}
+      <div className="oi-settings-save-row"><span>{t("Your profile is private. Other students cannot view it.")}</span><button type="submit" className="oi-primary-cta compact" disabled={saving}>{saving ? t("Saving…") : t("Save changes")}</button></div>
+    </form>
+
+    <article className="oi-panel oi-settings-panel oi-location-settings-panel">
+      <div className="oi-panel-heading"><div><span className="oi-eyebrow">{t("PRIVACY")}</span><h2>{t("Location sharing")}</h2></div><span className={"oi-settings-status" + (locationEnabled ? " is-enabled" : "")}>{locationEnabled ? t("Enabled") : t("Disabled")}</span></div>
+      <p>{t("Share only an approximate area with the site administrator. Your coordinates are rounded on this device to an area of roughly 10 km and are removed automatically after 30 days. This is not live tracking.")}</p>
+      <div className="oi-location-settings-row"><div><b>{t("Share my approximate area")}</b><small>{t("You can turn this off at any time. Turning it off removes your saved location.")}</small></div><button type="button" className={"oi-settings-toggle" + (locationEnabled ? " is-on" : "")} role="switch" aria-checked={locationEnabled} onClick={() => void toggleLocationSharing()} disabled={locationBusy}><span />{locationBusy ? t("Updating…") : locationEnabled ? t("Turn off") : t("Turn on")}</button></div>
+      <div className="oi-settings-privacy-note">{t("Browser permission and account sharing are separate. You must approve access in your browser when enabling location sharing. You can also revoke browser permission in your browser’s site settings.")}</div>
+    </article>
   </section>;
 }
 
@@ -577,7 +864,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "overview" || requested === "practice" || requested === "card"
+    return requested === "overview" || requested === "practice" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "overview";
   });
@@ -610,9 +897,18 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
       <nav className="oi-platform-nav" aria-label={t("Workspace")}>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
+        <button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")} type="button">{t("Profile")}</button>
         <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">{t("My card")}</button>
+        <button className={tab==="settings"?"active":""} onClick={()=>setTab("settings")} type="button">{t("Settings")}</button>
       </nav>
-      <div className="oi-platform-user"><div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div><LanguageSwitcher closeDelayMs={350} /><button type="button" onClick={logout}>{t("Log out ↗")}</button></div>
+      <div className="oi-platform-user">
+        <button type="button" className="oi-user-avatar-button" onClick={()=>setTab("profile")} aria-label={t("Open profile")}>
+          {profile?.avatar_data ? <img src={profile.avatar_data} alt="" /> : <span>{user.display_name.trim().charAt(0).toUpperCase() || "∑"}</span>}
+        </button>
+        <div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div>
+        <LanguageSwitcher closeDelayMs={350} />
+        <button type="button" onClick={logout}>{t("Log out ↗")}</button>
+      </div>
     </header>
     <div className="oi-platform-content">
       {tab==="overview"&&profile&&<section className="oi-overview-page">
@@ -632,8 +928,10 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
         <div className="oi-profile-footnote"><span>✦</span><p>{t("Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.")}</p></div>
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
+      {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
-      <LocationShareCard />
+      {tab==="settings"&&profile&&<ProfileSettings profile={profile} onProfileUpdated={(updated)=>{setProfile(updated);setUser(current=>current?{...current,display_name:updated.student_name}:current);}}/>}
+      <LocationShareCard managed />
       {error&&<div className="oi-inline-error">{t(error)}</div>}
     </div>
     <footer className="oi-platform-footer"><strong>OLYMPIAD INTELLIGENCE</strong><span>{t("Personal practice · Mathematical thinking · Progress over time")}</span><span>{user.email}</span></footer>

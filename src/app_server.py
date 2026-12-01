@@ -34,6 +34,8 @@ SESSION_COOKIE = "oi_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
 ACCOUNT_LINK_TOKEN_SECONDS = 10 * 60
 MAX_BODY_BYTES = 64 * 1024
+MAX_PROFILE_BODY_BYTES = 512 * 1024
+MAX_PROFILE_AVATAR_BYTES = 256 * 1024
 SECRET = ensure_session_secret()
 ALLOWED_ORIGINS = {
     item.strip().rstrip("/")
@@ -467,7 +469,11 @@ def safe_problem(row, user_id, db, last_result=None):
 
 def profile_payload(user_id, db):
     user = db.execute(
-        "SELECT id, email, display_name, created_at FROM users WHERE id=?",
+        """
+        SELECT id, email, display_name, created_at, bio, avatar_data,
+               show_solved_on_card, location_sharing_enabled
+        FROM users WHERE id=?
+        """,
         (user_id,),
     ).fetchone()
     if not user:
@@ -498,6 +504,10 @@ def profile_payload(user_id, db):
         "student_id": str(user["id"]),
         "student_name": user["display_name"],
         "email": user["email"],
+        "bio": user["bio"] or "",
+        "avatar_data": user["avatar_data"],
+        "show_solved_on_card": bool(user["show_solved_on_card"]),
+        "location_sharing_enabled": bool(user["location_sharing_enabled"]),
         "created_at": user["created_at"],
         "is_demo": False,
         "overall_rating": overall,
@@ -575,7 +585,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             )
         return {"Set-Cookie": value}
 
-    def read_body(self):
+    def read_body(self, max_bytes=MAX_BODY_BYTES):
         content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if content_type != "application/json":
             raise ValueError("Content-Type must be application/json")
@@ -583,7 +593,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError as error:
             raise ValueError("Invalid content length") from error
-        if length <= 0 or length > MAX_BODY_BYTES:
+        if length <= 0 or length > max_bytes:
             raise ValueError("Request body is empty or too large")
         try:
             data = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1226,6 +1236,50 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 self.send_json(404, {"ok": False, "error": "Profile not found."})
             return
 
+        if path == "/api/profile/problems":
+            result_filter = str((parse_qs(parsed.query).get("result") or ["solved"])[0]).strip().lower()
+            if result_filter not in {"solved", "attempted", "all"}:
+                self.send_json(400, {"ok": False, "error": "Invalid problem filter."})
+                return
+            params = parse_qs(parsed.query)
+            try:
+                limit = min(max(int((params.get("limit") or ["50"])[0]), 1), 100)
+                offset = min(max(int((params.get("offset") or ["0"])[0]), 0), 1000000)
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid pagination values."})
+                return
+            where = "a.user_id=?"
+            values = [user_id]
+            if result_filter != "all":
+                where += " AND a.result=?"
+                values.append(result_filter)
+            with connect() as db:
+                total = int(db.execute(
+                    "SELECT COUNT(*) FROM attempts a WHERE " + where, values
+                ).fetchone()[0])
+                rows = db.execute(
+                    """
+                    SELECT a.problem_id, a.result, a.skill_key, a.rating_after, a.created_at,
+                           p.title, p.domain, p.competition, p.country, p.difficulty_score
+                    FROM attempts a JOIN problems p ON p.problem_id=a.problem_id
+                    WHERE """ + where + """
+                    ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?
+                    """,
+                    values + [limit, offset],
+                ).fetchall()
+            self.send_json(200, {
+                "problems": [{
+                    "problem_id": row["problem_id"], "title": row["title"],
+                    "result": row["result"], "skill": row["skill_key"],
+                    "rating_after": round(float(row["rating_after"]), 1),
+                    "domain": row["domain"], "competition": row["competition"],
+                    "country": row["country"], "difficulty_score": round(float(row["difficulty_score"] or 50), 1),
+                    "created_at": row["created_at"],
+                } for row in rows],
+                "total": total, "limit": limit, "offset": offset, "result": result_filter,
+            })
+            return
+
         if path == "/api/progression":
             with connect() as db:
                 rows = db.execute(
@@ -1322,9 +1376,121 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            payload = self.read_body()
+            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_BODY_BYTES
+            payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/profile/update":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            display_name = str(payload.get("display_name", "")).strip()
+            bio = str(payload.get("bio", "")).strip()
+            if not 2 <= len(display_name) <= 48:
+                self.send_json(400, {"ok": False, "error": "Name must contain between 2 and 48 characters."})
+                return
+            if len(bio) > 180:
+                self.send_json(400, {"ok": False, "error": "Bio must be 180 characters or fewer."})
+                return
+            show_solved = payload.get("show_solved_on_card", True)
+            if not isinstance(show_solved, bool):
+                self.send_json(400, {"ok": False, "error": "Invalid player card preference."})
+                return
+
+            avatar_value = payload.get("avatar_data", "__keep__")
+            if avatar_value != "__keep__" and avatar_value is not None:
+                if not isinstance(avatar_value, str) or len(avatar_value) > 360000:
+                    self.send_json(400, {"ok": False, "error": "Profile image is too large. Choose a smaller image."})
+                    return
+                match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", avatar_value)
+                if not match:
+                    self.send_json(400, {"ok": False, "error": "Use a PNG, JPEG or WebP profile image."})
+                    return
+                try:
+                    image_bytes = base64.b64decode(match.group(2), validate=True)
+                except (ValueError, base64.binascii.Error):
+                    self.send_json(400, {"ok": False, "error": "The profile image could not be read."})
+                    return
+                if len(image_bytes) > MAX_PROFILE_AVATAR_BYTES:
+                    self.send_json(400, {"ok": False, "error": "Profile image must be 256 KB or smaller."})
+                    return
+                image_type = match.group(1)
+                valid_image = (
+                    image_type == "png" and image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+                    or image_type == "jpeg" and image_bytes.startswith(b"\xff\xd8\xff")
+                    or image_type == "webp" and image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP"
+                )
+                if not valid_image:
+                    self.send_json(400, {"ok": False, "error": "The image content does not match its file type."})
+                    return
+            with connect() as db:
+                previous = db.execute(
+                    "SELECT display_name, bio, avatar_data, show_solved_on_card FROM users WHERE id=?",
+                    (user_id,),
+                ).fetchone()
+                if not previous:
+                    self.send_json(404, {"ok": False, "error": "Profile not found."})
+                    return
+                if avatar_value == "__keep__":
+                    avatar_value = previous["avatar_data"]
+                db.execute(
+                    """
+                    UPDATE users SET display_name=?, bio=?, avatar_data=?, show_solved_on_card=?
+                    WHERE id=?
+                    """,
+                    (display_name, bio, avatar_value, 1 if show_solved else 0, user_id),
+                )
+                changed = {
+                    "name": previous["display_name"] != display_name,
+                    "bio": (previous["bio"] or "") != bio,
+                    "avatar": previous["avatar_data"] != avatar_value,
+                    "card_preference": bool(previous["show_solved_on_card"]) != show_solved,
+                }
+                record_activity(db, user_id, "profile.updated", changed)
+                profile = profile_payload(user_id, db)
+            self.send_json(200, {"ok": True, "profile": profile})
+            return
+
+        if path == "/api/profile/location-sharing":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            enabled = payload.get("enabled")
+            if not isinstance(enabled, bool):
+                self.send_json(400, {"ok": False, "error": "Choose whether to enable location sharing."})
+                return
+            if enabled:
+                try:
+                    latitude, longitude = normalize_visitor_coordinates(
+                        payload.get("latitude"), payload.get("longitude")
+                    )
+                except ValueError as error:
+                    self.send_json(400, {"ok": False, "error": str(error)})
+                    return
+            with connect() as db:
+                if enabled:
+                    db.execute("DELETE FROM visitor_locations WHERE user_id=?", (user_id,))
+                    db.execute("UPDATE users SET location_sharing_enabled=1 WHERE id=?", (user_id,))
+                    db.execute(
+                        """
+                        INSERT INTO visitor_locations(
+                            share_id_hash, user_id, latitude, longitude, shared_at, expires_at
+                        ) VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            visitor_share_id_hash(secrets.token_urlsafe(32)), user_id,
+                            latitude, longitude, now_iso(), int(time.time()) + VISITOR_LOCATION_RETENTION_SECONDS,
+                        ),
+                    )
+                else:
+                    db.execute("UPDATE users SET location_sharing_enabled=0 WHERE id=?", (user_id,))
+                    db.execute("DELETE FROM visitor_locations WHERE user_id=?", (user_id,))
+            self.send_json(200, {
+                "ok": True, "location_sharing_enabled": enabled,
+                "retention_days": 30, "precision": "approximate_10km",
+            })
             return
 
         if path == "/api/visitor-locations":

@@ -65,3 +65,82 @@
   .oi-platform-user{gap:8px}
   .oi-platform-user .oi-language-trigger{font-size:10px}
 }
+
+/* Student profile, avatar and privacy settings */
+.oi-user-avatar-button{width:35px;height:35px;flex:none;padding:0;overflow:hidden;border:1px solid rgba(205,195,255,.4);border-radius:50%;background:linear-gradient(135deg,rgba(171,145,255,.28),rgba(113,213,219,.18));color:#eee8ff;font-size:14px;font-weight:800}
+.oi-user-avatar-button img,.oi-profile-avatar-large img{width:100%;height:100%;display:block;object-fit:cover;border-radius:50%}
+.oi-user-avatar-button span{display:grid;width:100%;height:100%;place-items:center}
+.oi-fifa-emblem{overflow:hidden;position:relative}
+.oi-fifa-emblem img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.oi-fifa-emblem>span{display:grid;width:100%;height:100%;place-items:center}
+.oi-profile-page,.oi-settings-page{display:grid;gap:18px}
+.oi-profile-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:25px}
+.oi-profile-identity{display:flex;align-items:center;gap:19px;min-width:0}
+.oi-profile-avatar-large{width:108px;height:108px;flex:none;display:grid;place-items:center;overflow:hidden;border:2px solid rgba(205,190,255,.5);border-radius:50%;background:linear-gradient(140deg,rgba(168,139,255,.22),rgba(113,221,222,.12));color:#e9e2ff;font-size:39px;font-weight:800;box-shadow:0 0 0 7px rgba(169,139,255,.07)}
+.oi-profile-name{min-width:0}
+.oi-profile-name h1{margin:8px 0 5px;font-size:clamp(25px,3vw,36px);letter-spacing:-.05em;overflow-wrap:anywhere}
+.oi-profile-name p{max-width:620px;margin:0 0 7px;color:var(--oi-muted);font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+.oi-profile-name small{color:#8291a9;font:9px "DM Mono",monospace}
+.oi-profile-stat-grid{margin-bottom:0}
+.oi-profile-history{margin-top:0}
+.oi-profile-history .oi-panel-heading{margin-bottom:14px}
+.oi-profile-filter{display:flex;gap:4px;padding:4px;border:1px solid var(--oi-line);border-radius:11px;background:rgba(5,10,20,.35)}
+.oi-profile-filter button{border:0;border-radius:8px;padding:8px 12px;background:transparent;color:var(--oi-muted);font-size:10px;font-weight:700}
+.oi-profile-filter button.active{background:rgba(169,139,255,.17);color:#e9e0ff}
+.oi-profile-history-caption{margin:0 0 9px;color:#8291a8;font:9px "DM Mono",monospace;letter-spacing:.09em;text-transform:uppercase}
+.oi-profile-problem-list{display:grid}
+.oi-profile-problem-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:12px;padding:15px 0;border-top:1px solid var(--oi-line)}
+.oi-profile-problem-mark{width:30px;height:30px;display:grid;place-items:center;border:1px solid rgba(130,213,184,.25);border-radius:50%;background:rgba(130,213,184,.07);color:#9ce0c4;font-size:13px}
+.oi-profile-problem-info{min-width:0;display:grid;gap:5px}
+.oi-profile-problem-info strong{color:var(--oi-text);font-size:12px;overflow-wrap:anywhere}
+.oi-profile-problem-info span{color:var(--oi-muted);font-size:9px;overflow-wrap:anywhere}
+.oi-profile-problem-meta{display:grid;gap:4px;text-align:right}
+.oi-profile-problem-meta b{color:#d7c8ff;font:12px "DM Mono",monospace}
+.oi-profile-problem-meta small{color:#8392a8;font-size:9px}
+.oi-profile-empty{padding:34px 16px;text-align:center;color:var(--oi-muted);font-size:11px;line-height:1.7}
+.oi-profile-empty>span{display:block;color:#b9a5ff;font-size:34px;margin-bottom:8px}
+.oi-profile-empty strong{display:block;color:var(--oi-text);font-size:13px;margin-bottom:3px}
+.oi-settings-panel{padding:25px}
+.oi-settings-panel>.oi-panel-heading{margin-bottom:20px}
+.oi-avatar-editor{display:flex;align-items:center;gap:20px;padding:16px 0 23px;border-bottom:1px solid var(--oi-line)}
+.oi-avatar-editor .oi-profile-avatar-large{width:94px;height:94px}
+.oi-avatar-actions{min-width:0;display:grid;gap:7px}
+.oi-avatar-actions>strong{font-size:12px}
+.oi-avatar-actions>p{max-width:470px;margin:0;color:var(--oi-muted);font-size:10px;line-height:1.6}
+.oi-avatar-actions>small{color:#7888a0;font-size:9px}
+.oi-avatar-buttons{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.oi-avatar-buttons input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.oi-avatar-buttons label{cursor:pointer}
+.oi-text-button{border:0;background:transparent;color:#e2aaaa;padding:8px 2px;font-size:10px;font-weight:700}
+.oi-settings-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:20px 0}
+.oi-settings-form-grid label{display:grid;gap:7px;color:#c8d2e5;font-size:10px;font-weight:700}
+.oi-settings-form-grid input,.oi-settings-form-grid textarea{width:100%;min-width:0;padding:12px 13px;border:1px solid rgba(179,199,235,.16);border-radius:11px;outline:0;background:rgba(4,9,19,.45);color:var(--oi-text);font:12px Manrope,system-ui,sans-serif}
+.oi-settings-form-grid input:focus,.oi-settings-form-grid textarea:focus{border-color:rgba(169,139,255,.65);box-shadow:0 0 0 3px rgba(169,139,255,.08)}
+.oi-settings-form-grid input:disabled{opacity:.65;cursor:not-allowed}
+.oi-settings-form-grid label>small{color:#7888a0;font-size:9px;font-weight:400}
+.oi-settings-form-grid textarea{resize:vertical;line-height:1.6}
+.oi-settings-full{grid-column:1/-1}
+.oi-settings-checkbox{display:flex;align-items:flex-start;gap:12px;padding:15px;border:1px solid rgba(179,199,235,.13);border-radius:12px;background:rgba(255,255,255,.025);cursor:pointer}
+.oi-settings-checkbox input{width:16px;height:16px;margin:2px 0 0;accent-color:#ad96ff}
+.oi-settings-checkbox span{display:grid;gap:5px}
+.oi-settings-checkbox b{font-size:11px;color:#e9edf7}
+.oi-settings-checkbox small{font-size:9px;color:var(--oi-muted);line-height:1.6}
+.oi-settings-save-row{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:18px}
+.oi-settings-save-row>span{max-width:520px;color:#8493aa;font-size:9px;line-height:1.6}
+.oi-settings-save-row button{white-space:nowrap}
+.oi-settings-success{padding:10px 12px;border:1px solid rgba(120,205,163,.2);border-radius:10px;background:rgba(120,205,163,.07);color:#a6dcc0;font-size:10px}
+.oi-location-settings-panel>p{max-width:790px;margin:0 0 17px;color:var(--oi-muted);font-size:11px;line-height:1.7}
+.oi-settings-status{padding:6px 9px;border:1px solid rgba(179,199,235,.16);border-radius:20px;color:#9ba9bc;font:9px "DM Mono",monospace;text-transform:uppercase}
+.oi-settings-status.is-enabled{border-color:rgba(125,209,167,.24);background:rgba(125,209,167,.07);color:#a7dbbf}
+.oi-location-settings-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 0;border-top:1px solid var(--oi-line)}
+.oi-location-settings-row>div{display:grid;gap:5px}
+.oi-location-settings-row b{font-size:11px}
+.oi-location-settings-row small{color:var(--oi-muted);font-size:9px;line-height:1.6}
+.oi-settings-toggle{min-width:110px;min-height:38px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid rgba(179,199,235,.2);border-radius:10px;background:rgba(255,255,255,.04);color:#dfe6f2;font-size:10px;font-weight:700;white-space:nowrap}
+.oi-settings-toggle>span{width:8px;height:8px;border-radius:50%;background:#7c8ba1}
+.oi-settings-toggle.is-on{border-color:rgba(125,209,167,.3);background:rgba(125,209,167,.08);color:#b9e6ce}
+.oi-settings-toggle.is-on>span{background:#8dd4aa;box-shadow:0 0 9px rgba(141,212,170,.4)}
+.oi-settings-toggle:disabled{opacity:.55;cursor:wait}
+.oi-settings-privacy-note{margin-top:12px;padding:11px 13px;border:1px solid rgba(169,139,255,.14);border-radius:10px;background:rgba(169,139,255,.05);color:#a7b4c8;font-size:9px;line-height:1.65}
+@media(max-width:900px){.oi-platform-nav{flex-wrap:wrap}.oi-profile-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.oi-platform-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.oi-platform-nav button{padding:9px 5px;font-size:10px}.oi-platform-user{gap:8px}.oi-user-avatar-button{width:31px;height:31px}.oi-profile-hero{align-items:flex-start;flex-direction:column;padding:18px}.oi-profile-identity{align-items:flex-start;gap:13px}.oi-profile-avatar-large{width:76px;height:76px;font-size:30px}.oi-profile-name h1{font-size:24px}.oi-profile-hero>.oi-secondary-cta{align-self:flex-end}.oi-profile-problem-row{grid-template-columns:30px minmax(0,1fr) auto;gap:8px}.oi-profile-problem-info strong{font-size:10px}.oi-profile-problem-meta small{font-size:8px}.oi-settings-panel{padding:18px}.oi-avatar-editor{align-items:flex-start;gap:13px}.oi-avatar-editor .oi-profile-avatar-large{width:76px;height:76px}.oi-settings-form-grid{grid-template-columns:1fr}.oi-settings-full{grid-column:auto}.oi-settings-save-row{align-items:flex-start;flex-direction:column}.oi-settings-save-row button{width:100%}.oi-location-settings-row{align-items:flex-start;flex-direction:column}.oi-settings-toggle{align-self:stretch}.oi-profile-history .oi-panel-heading{align-items:flex-start;flex-direction:column}.oi-profile-filter{width:100%}.oi-profile-filter button{flex:1}}
