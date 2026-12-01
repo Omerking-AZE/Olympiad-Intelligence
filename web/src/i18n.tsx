@@ -282,6 +282,9 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "This browser does not support location sharing.":"Bu tarayıcı konum paylaşımını desteklemiyor.",
     "Location access is blocked in your browser settings. Nothing was shared.":"Tarayıcı ayarlarında konum erişimi engellenmiş. Hiçbir konum paylaşılmadı.",
     "Your approximate location is unavailable right now.":"Yaklaşık konumuna şu anda erişilemiyor.",
+    "Your overall rating is a personal practice index based on your eight skill areas. It is not an official contest score or a comparison with other students.":"Genel puanın, sekiz çalışma alanına dayalı kişisel bir gelişim göstergesidir. Resmî bir yarışma puanı veya öğrenciler arası karşılaştırma değildir.",
+    "Your profile is private. Other students cannot view it.":"Profilin gizlidir; diğer öğrenciler profilini göremez.",
+    "Save changes":"Değişiklikleri kaydet",
   },
   az: {
     "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "Bu element mənbə dili olan {language} dilində göstərilir. İngilis dilində mətn yaratmaq üçün quraşdırma təlimatındakı tərcümə addımını icra et.",
@@ -398,6 +401,9 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
     "This browser does not support location sharing.":"Bu brauzer məkan paylaşımını dəstəkləmir.",
     "Location access is blocked in your browser settings. Nothing was shared.":"Brauzer ayarlarında məkan icazəsi bloklanıb. Heç bir məkan paylaşılmayıb.",
     "Your approximate location is unavailable right now.":"Hazırda təxmini məkanını əldə etmək mümkün deyil.",
+    "Your overall rating is a personal practice index based on your eight skill areas. It is not an official contest score or a comparison with other students.":"Ümumi reytinqin səkkiz məşq sahəsi üzrə şəxsi inkişaf göstəricisidir. Rəsmi yarış nəticəsi və ya şagirdlərarası müqayisə deyil.",
+    "Your profile is private. Other students cannot view it.":"Profilin məxfidir və digər istifadəçilər onu görə bilməz.",
+    "Save changes":"Dəyişiklikləri yadda saxla",
   },
   zh: {
     "This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.": "此内容以其原始语言（{language}）显示。请按照设置指南中的翻译步骤生成英文文本。",
