@@ -233,12 +233,15 @@ export default function AdminApp() {
 
   useEffect(() => {
     if (phase !== "ready") return;
-    if (tab === "overview" || tab === "dataset") void loadOverview();
-    if (tab === "users") void loadUsers();
-    if (tab === "activity") void loadActivity();
-    if (tab === "reports") void loadReports();
-    if (tab === "audit") void loadAudit();
-    if (tab === "system") void loadSystem();
+    const refreshTimer = window.setTimeout(() => {
+      if (tab === "overview" || tab === "dataset") void loadOverview();
+      if (tab === "users") void loadUsers();
+      if (tab === "activity") void loadActivity();
+      if (tab === "reports") void loadReports();
+      if (tab === "audit") void loadAudit();
+      if (tab === "system") void loadSystem();
+    }, 0);
+    return () => window.clearTimeout(refreshTimer);
   }, [phase, tab, loadOverview, loadUsers, loadActivity, loadReports, loadAudit, loadSystem]);
 
   useEffect(() => {
