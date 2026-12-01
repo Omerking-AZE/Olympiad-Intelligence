@@ -1010,6 +1010,36 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 [[row[i] for i in range(9)] for row in rows])
             return
 
+        if path == "/api/admin/export/reports.csv":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            requests_file = DATA_DIR / "feedback" / "edit_requests.json"
+            try:
+                reports = json.loads(requests_file.read_text(encoding="utf-8")) if requests_file.exists() else []
+            except (OSError, json.JSONDecodeError):
+                reports = []
+            if not isinstance(reports, list):
+                reports = []
+            rows = []
+            for index, report in enumerate(reports):
+                if not isinstance(report, dict):
+                    continue
+                rows.append([
+                    index, report.get("problem_id", ""), report.get("issue_type", ""),
+                    report.get("current_title", ""), report.get("suggested_value", ""),
+                    report.get("description", ""), report.get("status", "PENDING"),
+                    report.get("created_at", ""), report.get("reporter_user_id", ""),
+                    report.get("reviewed_at", ""), report.get("admin_note", ""),
+                ])
+            self.send_csv(
+                "oi-reports.csv",
+                ["Report ID", "Problem ID", "Type", "Current title", "Suggested correction",
+                 "Description", "Status", "Submitted", "Reporter user ID", "Reviewed at", "Admin note"],
+                rows,
+            )
+            return
+
         if path == "/api/admin/export/activity.csv":
             admin_id = self.require_admin()
             if admin_id is None:
@@ -1093,6 +1123,16 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     LIMIT 8
                     """
                 ).fetchall()
+
+            feedback_file = DATA_DIR / "feedback" / "edit_requests.json"
+            try:
+                feedback_rows = json.loads(feedback_file.read_text(encoding="utf-8")) if feedback_file.exists() else []
+                metrics["pending_reports"] = sum(
+                    1 for item in feedback_rows if isinstance(item, dict)
+                    and str(item.get("status", "PENDING")).upper() == "PENDING"
+                ) if isinstance(feedback_rows, list) else 0
+            except (OSError, json.JSONDecodeError):
+                metrics["pending_reports"] = 0
 
             self.send_json(200, {
                 "generated_at": now_iso(),
