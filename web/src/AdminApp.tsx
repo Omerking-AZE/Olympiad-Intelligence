@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { VisitorMap } from "./VisitorLocation";
 
 type AdminUser = { id: number; email: string; display_name: string; is_admin: boolean };
@@ -84,13 +84,13 @@ function titleCase(value: string) {
 function MetricCard({ label, value, detail, icon }: { label: string; value: number | string; detail: string; icon: string }) {
   return <article className="oi-admin-metric"><div className="oi-admin-metric-top"><span>{label}</span><b aria-hidden="true">{icon}</b></div><strong>{typeof value === "number" ? value.toLocaleString() : value}</strong><p>{detail}</p></article>;
 }
-function PageHeading({ kicker, title, copy, children }: { kicker: string; title: string; copy: string; children?: React.ReactNode }) {
+function PageHeading({ kicker, title, copy, children }: { kicker: string; title: string; copy: string; children?: ReactNode }) {
   return <div className="oi-admin-page-heading"><div><span className="oi-admin-kicker">{kicker}</span><h1>{title}</h1><p>{copy}</p></div>{children}</div>;
 }
-function StatusPill({ children, positive = false }: { children: React.ReactNode; positive?: boolean }) {
+function StatusPill({ children, positive = false }: { children: ReactNode; positive?: boolean }) {
   return <span className={"oi-admin-pill" + (positive ? " is-positive" : "")}>{children}</span>;
 }
-function EmptyState({ children }: { children: React.ReactNode }) {
+function EmptyState({ children }: { children: ReactNode }) {
   return <div className="oi-admin-empty-state">{children}</div>;
 }
 
