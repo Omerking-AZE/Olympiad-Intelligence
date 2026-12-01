@@ -59,6 +59,37 @@ function readShareId(): string {
   }
 }
 
+export function hasLegacyLocationConsent(): boolean {
+  try {
+    return window.localStorage.getItem(CONSENT_KEY) === "yes" && Boolean(readShareId());
+  } catch {
+    return false;
+  }
+}
+
+export async function revokeLegacyLocationShare(): Promise<void> {
+  const shareId = readShareId();
+  if (shareId) {
+    const response = await fetch("/api/visitor-locations/delete", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ share_id: shareId }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || "The previous location share could not be removed.");
+    }
+  }
+  try {
+    window.localStorage.removeItem(SHARE_ID_KEY);
+    window.localStorage.removeItem(CONSENT_KEY);
+    window.localStorage.removeItem(DECLINED_VISITS_KEY);
+  } catch {
+    // Server-side deletion has succeeded; browser storage may still be unavailable.
+  }
+}
+
 function shouldShowLocationPrompt(): boolean {
   try {
     const choice = window.localStorage.getItem(CONSENT_KEY);
@@ -130,13 +161,14 @@ async function loadLeaflet(): Promise<void> {
   if (!window.L) throw new Error("The map library did not initialize.");
 }
 
-export function LocationShareCard() {
+export function LocationShareCard({ managed = false }: { managed?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const checkedOnMount = useRef(false);
 
   useEffect(() => {
+    if (managed) return;
     let active = true;
     void Promise.resolve().then(() => {
       if (!active || checkedOnMount.current) return;
@@ -146,7 +178,7 @@ export function LocationShareCard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [managed]);
 
   function declineLocationShare() {
     try {
