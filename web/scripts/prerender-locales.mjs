@@ -21,7 +21,7 @@ function escapeHtml(value) {
 }
 
 function updateMeta(html, attribute, name, content) {
-  const pattern = new RegExp('<meta\\s+' + attribute + '=["\\']' + name + '["\\']\\s+content=["\\'][^"\\']*["\\']\\s*/?>', "i");
+  const pattern = new RegExp("<meta\\s+" + attribute + "=\"" + name + "\"\\s+content=\"[^\"]*\"\\s*/?>", "i");
   const tag = '<meta ' + attribute + '="' + name + '" content="' + escapeHtml(content) + '" />';
   return pattern.test(html) ? html.replace(pattern, tag) : html.replace("</head>", "  " + tag + "\n</head>");
 }
