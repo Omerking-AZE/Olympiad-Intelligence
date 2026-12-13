@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
+import WeeklyChallengePage, { SolutionSubmission } from "./components/SolutionStudio";
 import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
@@ -14,7 +15,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean };
-type Tab = "overview" | "practice" | "profile" | "card" | "settings";
+type Tab = "overview" | "practice" | "challenge" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -794,6 +795,7 @@ function ProblemDialog({ problem, onClose, onRecorded }: {
       {problem.translation_status==="pending" && <div className="oi-translation-notice"><strong>{t("English translation pending")}</strong><span>{t("This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.".replace("{language}", problem.display_language))}</span></div>}
       {problem.is_machine_translated && <div className="oi-translation-notice"><strong>{t("Machine translation · review recommended")}</strong><span>{t("Mathematical wording should be checked against the original source.")}</span></div>}
       <div className="oi-problem-statement"><ProblemText text={problem.problem_text || t("The source does not provide a text statement for this record.")}/></div>
+      <SolutionSubmission problemId={problem.problem_id}/>
       {problem.images.length>0 && <div className="oi-problem-images">{problem.images.map(src=><img src={src} alt={t("Problem figure")} key={src} loading="lazy"/>)}</div>}
       {problem.final_answer && <div className="oi-answer-area"><button className="oi-secondary-cta" type="button" onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?t("Hide extracted answer"):t("Reveal extracted answer")}</button>{showAnswer&&<p>{problem.final_answer}</p>}</div>}
       <footer><div className="oi-source-meta"><span>{t("SOURCE")}</span><strong>{problem.source||"MathNet"}</strong><small>{problem.booklet_source||problem.source_booklet||t("Dataset source")}</small></div>
@@ -864,7 +866,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
   const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "overview" || requested === "practice" || requested === "profile" || requested === "card" || requested === "settings"
+    return requested === "overview" || requested === "practice" || requested === "challenge" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "overview";
   });
@@ -897,6 +899,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
       <nav className="oi-platform-nav" aria-label={t("Workspace")}>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
+        <button className={tab==="challenge"?"active":""} onClick={()=>setTab("challenge")} type="button">{t("Weekly Challenge")}</button>
         <button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")} type="button">{t("Profile")}</button>
         <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">{t("My card")}</button>
         <button className={tab==="settings"?"active":""} onClick={()=>setTab("settings")} type="button">{t("Settings")}</button>
@@ -928,6 +931,7 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
         <div className="oi-profile-footnote"><span>✦</span><p>{t("Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.")}</p></div>
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
+      {tab==="challenge"&&<WeeklyChallengePage onBrowseProblems={()=>setTab("practice")}/>}
       {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
       {tab==="settings"&&profile&&<ProfileSettings profile={profile} onProfileUpdated={(updated)=>{setProfile(updated);setUser(current=>current?{...current,display_name:updated.student_name}:current);}}/>}
