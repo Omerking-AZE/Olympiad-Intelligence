@@ -159,13 +159,13 @@ export function SolutionSubmission({ problemId }: { problemId: string }) {
         if (active) setPrevious(result.submissions);
       })
       .catch((reason) => {
-        if (active) setError(reason instanceof Error ? reason.message : t("Your previous submissions could not be loaded."));
+        if (active) setError(reason instanceof Error ? reason.message : "Your previous submissions could not be loaded.");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [problemId, t]);
+  }, [problemId]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
