@@ -23,7 +23,7 @@
 .oi-solution-mark{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid var(--oi-line);border-radius:11px;color:#d7c8ff;font-size:20px}
 .oi-solution-submit-panel form{display:grid;gap:13px}
 .oi-solution-submit-panel form>label{display:grid;gap:7px;color:#dbe3f1;font-size:10px;font-weight:700}
-.oi-solution-submit-panel textarea,.oi-solution-submit-panel input{width:100%;min-width:0;border:1px solid rgba(170,190,220,.18);border-radius:10px;background:rgba(5,10,20,.55);color:var(--oi-text);font:12px/1.7 inherit;padding:12px;outline:none}
+.oi-solution-submit-panel textarea,.oi-solution-submit-panel input{width:100%;min-width:0;border:1px solid rgba(170,190,220,.18);border-radius:10px;background:rgba(5,10,20,.55);color:var(--oi-text);font:inherit;font-size:12px;line-height:1.7;padding:12px;outline:none}
 .oi-solution-submit-panel textarea{resize:vertical;min-height:150px}
 .oi-solution-submit-panel textarea:focus,.oi-solution-submit-panel input:focus{border-color:rgba(179,156,255,.55);box-shadow:0 0 0 3px rgba(169,139,255,.07)}
 .oi-solution-submit-panel form>label small{color:var(--oi-muted);font-size:9px;font-weight:400}
