@@ -224,7 +224,7 @@ export function SolutionSubmission({ problemId }: { problemId: string }) {
           <small>{t("YouTube or Vimeo links only. Direct video-file uploads will be added after secure video storage is configured.")}</small>
         </label>
         <div className="oi-solution-submit-row">
-          <span>{t("Up to 5 AI reviews per day. Your submissions are private by default.")}</span>
+          <span>{t("Up to 3 solution reviews per day. Your submissions are private by default.")}</span>
           <button type="submit" disabled={busy || solutionText.trim().length < 20}>
             {busy ? t("Reviewing…") : t("Submit for AI review")}
             <span aria-hidden="true">↗</span>
