@@ -28,7 +28,8 @@ from problem_difficulty import (
 )
 
 CATALOG_PATH = Path("data/metadata/external_problem_catalog.csv")
-BATCH_SIZE = 25\nWRITE_RETRIES = 5
+BATCH_SIZE = 25
+WRITE_RETRIES = 5
 AOPS_MATCH_THRESHOLD = 0.93
 AOPS_REVIEW_THRESHOLD = 0.78
 AOPS_MATCH_MARGIN = 0.04
