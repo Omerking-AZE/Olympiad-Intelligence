@@ -148,12 +148,6 @@ export function SolutionSubmission({ problemId }: { problemId: string }) {
 
   useEffect(() => {
     let active = true;
-    setSubmission(null);
-    setError("");
-    setMessage("");
-    setSolutionText("");
-    setVideoUrl("");
-    setLoading(true);
     api<{ submissions: Submission[] }>("/api/solutions?problem_id=" + encodeURIComponent(problemId) + "&limit=5")
       .then((result) => {
         if (active) setPrevious(result.submissions);
