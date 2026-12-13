@@ -312,8 +312,15 @@ def calibrate_peer_ratings(records):
     """
     evaluated = []
     groups = {}
+    estimate_fields = (
+        "problem_id", "competition", "country", "domain", "problem_type",
+        "problem_text", "solution_text", "topics", "source_booklet",
+        "booklet_source", "year", "problem_number", "section",
+        "aops_reference_url", "aops_match_status", "aops_solution_text",
+    )
     for row in records:
-        estimate = estimate_problem(**row)
+        estimate_input = {key: row.get(key) for key in estimate_fields}
+        estimate = estimate_problem(**estimate_input)
         evaluated.append((row, estimate))
         family = estimate["family"]
         year = estimate["competition_year"]
