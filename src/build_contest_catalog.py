@@ -1,203 +1,71 @@
+"""Build the compact official AoPS IMO problem-reference catalog.
+
+Each entry preserves the AoPS Wiki URL and supplied solution text for exact
+statement matching. The catalogue does not provide an official numeric
+difficulty rating for each contest problem.
+"""
 from pathlib import Path
 import re
 
 import pandas as pd
 from datasets import load_dataset
 
-
-# ============================================================
-# CONFIG
-# ============================================================
-
-OUTPUT_PATH = Path(
-    "data/metadata/external_problem_catalog.csv"
-)
-
+OUTPUT_PATH = Path("data/metadata/external_problem_catalog.csv")
 DATASET_NAME = "kylemontgomery/imo"
 
 
-# ============================================================
-# PARSE IMO ID
-# ============================================================
-
 def parse_imo_id(value):
-    """
-    IMO-2023-2 ->
-
-        year = 2023
-        problem_number = 2
-    """
-
-    match = re.fullmatch(
-        r"IMO-(\d{4})-(\d+)",
-        str(value).strip()
-    )
-
+    match = re.fullmatch(r"IMO-(\d{4})-(\d+)", str(value).strip())
     if not match:
         return None, None
-
-    return (
-        int(match.group(1)),
-        int(match.group(2)),
-    )
+    return int(match.group(1)), int(match.group(2))
 
 
-# ============================================================
-# MAIN
-# ============================================================
+def clean(value):
+    if value is None:
+        return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(value).strip()
+
+
+def join_solutions(value):
+    if not value:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    return "\n\n---\n\n".join(str(item).strip() for item in value if item)
+
 
 def main():
-
-    print("=" * 70)
-    print(
-        "OLYMPIAD INTELLIGENCE - "
-        "IMO CONTEST CATALOG"
-    )
-    print("=" * 70)
-
-    print(
-        f"\nLoading: {DATASET_NAME}"
-    )
-
-    dataset = load_dataset(
-        DATASET_NAME,
-        split="train",
-    )
-
-    print(
-        f"Loaded {len(dataset)} rows."
-    )
-
-    df = dataset.to_pandas()
-
-    print(
-        "\nAvailable columns:"
-    )
-
-    print(
-        df.columns.tolist()
-    )
-
+    print(f"Loading AoPS IMO catalogue: {DATASET_NAME}")
+    dataset = load_dataset(DATASET_NAME, split="train")
+    frame = dataset.to_pandas()
     records = []
 
-    for _, row in df.iterrows():
-
-        source_id = row.get(
-            "id"
-        )
-
-        year, problem_number = (
-            parse_imo_id(
-                source_id
-            )
-        )
-
+    for _, row in frame.iterrows():
+        year, number = parse_imo_id(row.get("id"))
         if year is None:
             continue
-
-        problem_text = row.get(
-            "problem"
-        )
-
-        source_url = row.get(
-            "source"
-        )
-
-        if pd.isna(
-            problem_text
-        ):
-            problem_text = ""
-
-        if pd.isna(
-            source_url
-        ):
-            source_url = ""
-
         records.append({
-            "competition":
-                "IMO",
-
-            "year":
-                year,
-
-            "problem_number":
-                problem_number,
-
-            "title":
-                f"IMO {year} "
-                f"P{problem_number}",
-
-            "problem_id_external":
-                source_id,
-
-            "problem_text":
-                str(
-                    problem_text
-                ),
-
-            "source":
-                "AoPS",
-
-            "source_url":
-                str(
-                    source_url
-                ),
+            "competition": "IMO",
+            "year": year,
+            "problem_number": number,
+            "title": f"IMO {year} P{number}",
+            "problem_id_external": clean(row.get("id")),
+            "problem_text": clean(row.get("problem")),
+            "solutions_text": join_solutions(row.get("solutions")),
+            "source": "AoPS Wiki",
+            "source_url": clean(row.get("source")),
         })
 
-    result = pd.DataFrame(
-        records
-    )
-
-    OUTPUT_PATH.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    result.to_csv(
-        OUTPUT_PATH,
-        index=False,
-    )
-
-    print(
-        "\n"
-        + "=" * 70
-    )
-
-    print(
-        "CATALOG COMPLETE"
-    )
-
-    print(
-        "=" * 70
-    )
-
-    print(
-        f"\nRows: {len(result)}"
-    )
-
-    print(
-        f"Saved: {OUTPUT_PATH}"
-    )
-
-    print(
-        "\n2023 IMO:"
-    )
-
-    print(
-        result[
-            result["year"] == 2023
-        ][
-            [
-                "title",
-                "problem_id_external",
-                "source_url",
-            ]
-        ]
-        .head(10)
-        .to_string(
-            index=False
-        )
-    )
+    result = pd.DataFrame(records)
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    result.to_csv(OUTPUT_PATH, index=False)
+    print(f"Saved {len(result):,} AoPS IMO references to {OUTPUT_PATH}")
 
 
 if __name__ == "__main__":

@@ -438,6 +438,11 @@ def safe_problem(row, user_id, db, last_result=None):
     statement = row["problem_text_en"] or row["problem_text_original"] or ""
     statement = re.sub(r"!\\[[^\\]]*\\]\\(attached_image_\\d+\.png\\)", "", statement).strip()
     is_english = bool(row["problem_text_en"])
+    try:
+        difficulty_components = json.loads(row["difficulty_components_json"] or "{}")
+    except (TypeError, json.JSONDecodeError):
+        difficulty_components = {}
+    stored_difficulty = row["difficulty_score"]
     return {
         "id": row["problem_id"],
         "problem_id": row["problem_id"],
@@ -450,7 +455,12 @@ def safe_problem(row, user_id, db, last_result=None):
         "problem_type": row["problem_type"] or "Olympiad problem",
         "problem_text": statement,
         "problem_markdown": statement,
-        "difficulty_score": round(float(row["difficulty_score"] or 50), 1),
+        "difficulty_score": round(float(stored_difficulty if stored_difficulty is not None else 50.0), 1),
+        "difficulty_source": row["difficulty_source"],
+        "difficulty_confidence": round(float(row["difficulty_confidence"] or 0.0), 2),
+        "difficulty_components": difficulty_components,
+        "aops_match_status": row["aops_match_status"],
+        "aops_reference_url": row["aops_reference_url"],
         "difficulty_fit": None,
         "student_skill": None,
         "adaptive_score": None,
@@ -1259,8 +1269,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 ).fetchone()[0])
                 rows = db.execute(
                     """
-                    SELECT a.problem_id, a.result, a.skill_key, a.rating_after, a.created_at,
-                           p.title, p.domain, p.competition, p.country, p.difficulty_score
+                    SELECT a.problem_id, a.result, a.skill_key, a.rating_before, a.rating_after,
+                           a.problem_difficulty_at_attempt, a.created_at,
+                           p.title, p.domain, p.competition, p.country, p.difficulty_score,
+                           p.difficulty_source, p.difficulty_confidence, p.aops_reference_url
                     FROM attempts a JOIN problems p ON p.problem_id=a.problem_id
                     WHERE """ + where + """
                     ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?
@@ -1273,7 +1285,12 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "result": row["result"], "skill": row["skill_key"],
                     "rating_after": round(float(row["rating_after"]), 1),
                     "domain": row["domain"], "competition": row["competition"],
-                    "country": row["country"], "difficulty_score": round(float(row["difficulty_score"] or 50), 1),
+                    "country": row["country"],
+                    "difficulty_score": round(float(row["difficulty_score"] if row["difficulty_score"] is not None else 50.0), 1),
+                    "difficulty_source": row["difficulty_source"],
+                    "difficulty_confidence": round(float(row["difficulty_confidence"] or 0.0), 2),
+                    "aops_reference_url": row["aops_reference_url"],
+                    "rating_before": round(float(row["rating_before"]), 1) if row["rating_before"] is not None else None,
                     "created_at": row["created_at"],
                 } for row in rows],
                 "total": total, "limit": limit, "offset": offset, "result": result_filter,
@@ -1941,7 +1958,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 else:
                     current_rating = float(current["rating"])
                     prior_attempts = int(current["attempts"])
-                difficulty = min(max(float(problem["difficulty_score"] or 50), 1), 99)
+                raw_difficulty = problem["difficulty_score"]
+                difficulty = min(100.0, max(0.0, float(raw_difficulty if raw_difficulty is not None else 50.0)))
                 expected = 1.0 / (1.0 + math.pow(10.0, (difficulty - current_rating) / 20.0))
                 outcome = 1.0 if result == "solved" else 0.5
                 k_factor = max(4.0, 14.0 / math.sqrt(prior_attempts + 1))
@@ -1957,10 +1975,13 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 )
                 db.execute(
                     """
-                    INSERT INTO attempts(user_id, problem_id, result, skill_key, rating_after, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO attempts(
+                        user_id, problem_id, result, skill_key, rating_before,
+                        rating_after, problem_difficulty_at_attempt, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (user_id, problem_id, result, skill, updated, now_iso()),
+                    (user_id, problem_id, result, skill, current_rating, updated, difficulty, now_iso()),
                 )
                 record_activity(
                     db, user_id, "problem.solved" if result == "solved" else "problem.attempted",
