@@ -220,7 +220,16 @@ def init_db():
                 booklet_source TEXT,
                 topics_json TEXT NOT NULL DEFAULT '[]',
                 images_json TEXT NOT NULL DEFAULT '[]',
-                difficulty_score REAL NOT NULL DEFAULT 50,
+                difficulty_score REAL NOT NULL DEFAULT 50.0,
+                difficulty_source TEXT NOT NULL DEFAULT 'contest_estimate',
+                difficulty_confidence REAL NOT NULL DEFAULT 0.25,
+                difficulty_version INTEGER NOT NULL DEFAULT 1,
+                difficulty_components_json TEXT NOT NULL DEFAULT '{}',
+                aops_match_status TEXT NOT NULL DEFAULT 'not_checked',
+                aops_reference_url TEXT,
+                competition_year INTEGER,
+                problem_number INTEGER,
+                problem_section TEXT,
                 translation_status TEXT NOT NULL DEFAULT 'pending',
                 imported_at TEXT NOT NULL
             );
@@ -231,7 +240,9 @@ def init_db():
                 problem_id TEXT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
                 result TEXT NOT NULL CHECK (result IN ('solved', 'attempted')),
                 skill_key TEXT NOT NULL,
+                rating_before REAL,
                 rating_after REAL NOT NULL,
+                problem_difficulty_at_attempt REAL,
                 created_at TEXT NOT NULL
             );
 
@@ -285,6 +296,37 @@ def init_db():
                 ON attempts(user_id, problem_id);
             """
         )
+
+        # Problem difficulty metadata is additive so existing hosted databases
+        # can be upgraded without recreating the problem bank.
+        problem_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(problems)").fetchall()
+        }
+        problem_migrations = {
+            "difficulty_source": "ALTER TABLE problems ADD COLUMN difficulty_source TEXT NOT NULL DEFAULT 'contest_estimate'",
+            "difficulty_confidence": "ALTER TABLE problems ADD COLUMN difficulty_confidence REAL NOT NULL DEFAULT 0.25",
+            "difficulty_version": "ALTER TABLE problems ADD COLUMN difficulty_version INTEGER NOT NULL DEFAULT 1",
+            "difficulty_components_json": "ALTER TABLE problems ADD COLUMN difficulty_components_json TEXT NOT NULL DEFAULT '{}'",
+            "aops_match_status": "ALTER TABLE problems ADD COLUMN aops_match_status TEXT NOT NULL DEFAULT 'not_checked'",
+            "aops_reference_url": "ALTER TABLE problems ADD COLUMN aops_reference_url TEXT",
+            "competition_year": "ALTER TABLE problems ADD COLUMN competition_year INTEGER",
+            "problem_number": "ALTER TABLE problems ADD COLUMN problem_number INTEGER",
+            "problem_section": "ALTER TABLE problems ADD COLUMN problem_section TEXT",
+        }
+        for column, statement in problem_migrations.items():
+            if column not in problem_columns:
+                db.execute(statement)
+
+        # Capture the student's skill immediately before an attempt and the
+        # problem score used at that time. These observations support a later
+        # empirical item-difficulty update without changing historical attempts.
+        attempt_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(attempts)").fetchall()
+        }
+        if "rating_before" not in attempt_columns:
+            db.execute("ALTER TABLE attempts ADD COLUMN rating_before REAL")
+        if "problem_difficulty_at_attempt" not in attempt_columns:
+            db.execute("ALTER TABLE attempts ADD COLUMN problem_difficulty_at_attempt REAL")
 
         # Existing accounts predate email verification; keep them trusted so
         # current users are not unexpectedly locked out by this migration.
