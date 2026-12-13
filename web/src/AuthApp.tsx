@@ -3,7 +3,6 @@ import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
 import WeeklyChallengePage, { SolutionSubmission } from "./components/SolutionStudio";
-import WeeklyChallengePage, { SolutionSubmission } from "./components/SolutionStudio";
 import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
