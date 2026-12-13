@@ -2074,7 +2074,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "SELECT COUNT(*) FROM solution_submissions WHERE user_id=? AND created_at>=?",
                     (user_id, cutoff),
                 ).fetchone()[0])
-                if daily_count >= 5:
+                if daily_count >= 3:
                     self.send_json(429, {
                         "ok": False,
                         "error": "You have reached today's solution-review limit. Try again tomorrow.",
