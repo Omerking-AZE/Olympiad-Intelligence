@@ -33,11 +33,37 @@ def clean(value):
 
 
 def join_solutions(value):
-    if not value:
+    """Normalize list/tuple/NumPy-array solution fields without ambiguous truth tests."""
+    if value is None:
         return ""
     if isinstance(value, str):
         return value.strip()
-    return "\n\n---\n\n".join(str(item).strip() for item in value if item)
+
+    # Hugging Face Arrow/Pandas columns can expose nested values as NumPy arrays.
+    # Convert arrays to native Python lists before testing or iterating them.
+    if hasattr(value, "tolist"):
+        value = value.tolist()
+
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if not isinstance(value, (list, tuple)):
+        text = str(value).strip()
+        return "" if text.lower() in {"nan", "none"} else text
+
+    parts = []
+    for item in value:
+        if item is None:
+            continue
+        if hasattr(item, "tolist"):
+            item = item.tolist()
+        if isinstance(item, (list, tuple)):
+            item = "\\n".join(str(part).strip() for part in item if part is not None)
+        text = str(item).strip()
+        if text and text.lower() not in {"nan", "none"}:
+            parts.append(text)
+    return "\\n\\n---\\n\\n".join(parts)
 
 
 def main():
