@@ -266,6 +266,35 @@ def init_db():
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS weekly_challenges (
+                week_start TEXT PRIMARY KEY,
+                problem_id TEXT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS solution_submissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                problem_id TEXT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
+                solution_text TEXT NOT NULL,
+                video_url TEXT,
+                ai_status TEXT NOT NULL DEFAULT 'pending',
+                ai_score INTEGER,
+                ai_confidence TEXT,
+                ai_feedback_json TEXT,
+                ai_model TEXT,
+                visibility TEXT NOT NULL DEFAULT 'private'
+                    CHECK (visibility IN ('private', 'public_pending', 'public')),
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_solution_submissions_user_created
+                ON solution_submissions(user_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_solution_submissions_problem_created
+                ON solution_submissions(problem_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_weekly_challenges_problem
+                ON weekly_challenges(problem_id);
+
             CREATE INDEX IF NOT EXISTS idx_activity_events_user_created
                 ON activity_events(user_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_activity_events_type_created
