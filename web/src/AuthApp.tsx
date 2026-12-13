@@ -795,7 +795,7 @@ function ProblemDialog({ problem, onClose, onRecorded }: {
       {problem.translation_status==="pending" && <div className="oi-translation-notice"><strong>{t("English translation pending")}</strong><span>{t("This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.".replace("{language}", problem.display_language))}</span></div>}
       {problem.is_machine_translated && <div className="oi-translation-notice"><strong>{t("Machine translation · review recommended")}</strong><span>{t("Mathematical wording should be checked against the original source.")}</span></div>}
       <div className="oi-problem-statement"><ProblemText text={problem.problem_text || t("The source does not provide a text statement for this record.")}/></div>
-      <SolutionSubmission problemId={problem.problem_id}/>
+      <SolutionSubmission key={problem.problem_id} problemId={problem.problem_id}/>
       <SolutionSubmission problemId={problem.problem_id}/>
       {problem.images.length>0 && <div className="oi-problem-images">{problem.images.map(src=><img src={src} alt={t("Problem figure")} key={src} loading="lazy"/>)}</div>}
       {problem.final_answer && <div className="oi-answer-area"><button className="oi-secondary-cta" type="button" onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?t("Hide extracted answer"):t("Reveal extracted answer")}</button>{showAnswer&&<p>{problem.final_answer}</p>}</div>}
