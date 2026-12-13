@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import time
 import unicodedata
 from collections import Counter
 from difflib import SequenceMatcher
@@ -27,7 +28,7 @@ from problem_difficulty import (
 )
 
 CATALOG_PATH = Path("data/metadata/external_problem_catalog.csv")
-BATCH_SIZE = 200
+BATCH_SIZE = 25\nWRITE_RETRIES = 5
 AOPS_MATCH_THRESHOLD = 0.93
 AOPS_REVIEW_THRESHOLD = 0.78
 AOPS_MATCH_MARGIN = 0.04
@@ -236,20 +237,56 @@ def main():
             problem["problem_id"],
         ))
 
+    update_sql = """
+        UPDATE problems
+        SET difficulty_score=?, difficulty_source=?, difficulty_confidence=?,
+            difficulty_version=?, difficulty_components_json=?,
+            aops_match_status=?, aops_reference_url=?, competition_year=?,
+            problem_number=?, problem_section=?
+        WHERE problem_id=?
+    """
+
+    # Turso's HTTP connection can close while a larger Hrana executemany request
+    # is in flight. Small idempotent batches plus reconnect/retry make the
+    # migration resumable: a failed batch can safely be submitted again.
+    for start in range(0, len(updates), BATCH_SIZE):
+        batch = updates[start:start + BATCH_SIZE]
+        for attempt in range(1, WRITE_RETRIES + 1):
+            db = None
+            try:
+                db = connect()
+                db.executemany(update_sql, batch)
+                db.commit()
+                break
+            except Exception as error:
+                if db is not None:
+                    try:
+                        db.close()
+                    except Exception:
+                        pass
+                if attempt == WRITE_RETRIES:
+                    raise RuntimeError(
+                        f"Could not write batch {start // BATCH_SIZE + 1} "
+                        f"({start + 1}-{start + len(batch)} of {len(updates)}) "
+                        f"after {WRITE_RETRIES} attempts: {error}"
+                    ) from error
+                delay = min(2 ** (attempt - 1), 16)
+                print(
+                    f"Batch {start // BATCH_SIZE + 1} connection/write failed "
+                    f"(attempt {attempt}/{WRITE_RETRIES}); retrying in {delay}s: {error}"
+                )
+                time.sleep(delay)
+            finally:
+                if db is not None:
+                    try:
+                        db.close()
+                    except Exception:
+                        pass
+        completed = min(start + len(batch), len(updates))
+        if completed % 500 == 0 or completed == len(updates):
+            print(f"Saved {completed:,}/{len(updates):,} problem ratings")
+
     with connect() as db:
-        for start in range(0, len(updates), BATCH_SIZE):
-            db.executemany(
-                """
-                UPDATE problems
-                SET difficulty_score=?, difficulty_source=?, difficulty_confidence=?,
-                    difficulty_version=?, difficulty_components_json=?,
-                    aops_match_status=?, aops_reference_url=?, competition_year=?,
-                    problem_number=?, problem_section=?
-                WHERE problem_id=?
-                """,
-                updates[start:start + BATCH_SIZE],
-            )
-            db.commit()
         stats = db.execute(
             """
             SELECT COUNT(*) AS total,
