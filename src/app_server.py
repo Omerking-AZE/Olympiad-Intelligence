@@ -17,7 +17,7 @@ import re
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape as html_escape
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
 from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, ensure_session_secret, init_db
+from solution_grading import grade_solution_with_ai, validate_video_url
 
 HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
@@ -554,6 +555,99 @@ def record_admin_audit(db, admin_user_id, action, target_type=None, target_id=No
     )
 
 
+def weekly_challenge_payload(user_id):
+    """Return one stable, automatically selected problem for the current UTC week."""
+    now = datetime.now(timezone.utc)
+    week_start_date = now.date() - timedelta(days=now.weekday())
+    week_start = week_start_date.isoformat()
+    week_end = (week_start_date + timedelta(days=7)).isoformat()
+
+    with connect() as db:
+        challenge = db.execute(
+            "SELECT problem_id FROM weekly_challenges WHERE week_start=?",
+            (week_start,),
+        ).fetchone()
+        if not challenge:
+            total = int(db.execute(
+                "SELECT COUNT(*) FROM problems "
+                "WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''"
+            ).fetchone()[0])
+            if total <= 0:
+                return None
+            offset = int(hashlib.sha256(week_start.encode("utf-8")).hexdigest(), 16) % total
+            chosen = db.execute(
+                "SELECT problem_id FROM problems "
+                "WHERE COALESCE(problem_text_en, problem_text_original, '') <> '' "
+                "ORDER BY problem_id LIMIT 1 OFFSET ?",
+                (offset,),
+            ).fetchone()
+            if not chosen:
+                return None
+            db.execute(
+                "INSERT OR IGNORE INTO weekly_challenges(week_start, problem_id, created_at) "
+                "VALUES (?, ?, ?)",
+                (week_start, chosen["problem_id"], now_iso()),
+            )
+            challenge = db.execute(
+                "SELECT problem_id FROM weekly_challenges WHERE week_start=?",
+                (week_start,),
+            ).fetchone()
+
+        problem = db.execute(
+            "SELECT * FROM problems WHERE problem_id=?",
+            (challenge["problem_id"],),
+        ).fetchone()
+        if not problem:
+            return None
+        last = db.execute(
+            "SELECT result FROM attempts WHERE user_id=? AND problem_id=?",
+            (user_id, challenge["problem_id"]),
+        ).fetchone()
+        submissions = db.execute(
+            "SELECT id, ai_status, ai_score, ai_confidence, created_at "
+            "FROM solution_submissions WHERE user_id=? AND problem_id=? "
+            "ORDER BY id DESC LIMIT 5",
+            (user_id, challenge["problem_id"]),
+        ).fetchall()
+        problem_data = safe_problem(problem, user_id, db, last["result"] if last else None)
+
+    return {
+        "week_start": week_start,
+        "week_end": week_end,
+        "ends_at": week_end + "T00:00:00+00:00",
+        "problem": problem_data,
+        "your_submissions": [
+            {
+                "id": int(row["id"]),
+                "ai_status": row["ai_status"],
+                "ai_score": row["ai_score"],
+                "ai_confidence": row["ai_confidence"],
+                "created_at": row["created_at"],
+            }
+            for row in submissions
+        ],
+    }
+
+
+def solution_submission_payload(row):
+    try:
+        feedback = json.loads(row["ai_feedback_json"]) if row["ai_feedback_json"] else None
+    except (TypeError, json.JSONDecodeError):
+        feedback = None
+    return {
+        "id": int(row["id"]),
+        "problem_id": row["problem_id"],
+        "solution_text": row["solution_text"],
+        "video_url": row["video_url"],
+        "ai_status": row["ai_status"],
+        "ai_score": row["ai_score"],
+        "ai_confidence": row["ai_confidence"],
+        "ai_feedback": feedback,
+        "created_at": row["created_at"],
+        "visibility": row["visibility"],
+    }
+
+
 class PlatformHandler(BaseHTTPRequestHandler):
     server_version = "OlympiadIntelligence/1.0"
 
@@ -688,6 +782,46 @@ class PlatformHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if path == "/api/weekly-challenge":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            challenge = weekly_challenge_payload(user_id)
+            if not challenge:
+                self.send_json(404, {"ok": False, "error": "No challenge is available yet."})
+                return
+            self.send_json(200, challenge)
+            return
+
+        if path == "/api/solutions":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            params = parse_qs(parsed.query)
+            problem_id = str((params.get("problem_id") or [""])[0]).strip()[:120]
+            try:
+                limit = min(max(int((params.get("limit") or ["10"])[0]), 1), 30)
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid pagination limit."})
+                return
+            with connect() as db:
+                if problem_id:
+                    rows = db.execute(
+                        "SELECT * FROM solution_submissions "
+                        "WHERE user_id=? AND problem_id=? ORDER BY id DESC LIMIT ?",
+                        (user_id, problem_id, limit),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        "SELECT * FROM solution_submissions "
+                        "WHERE user_id=? ORDER BY id DESC LIMIT ?",
+                        (user_id, limit),
+                    ).fetchall()
+            self.send_json(200, {
+                "submissions": [solution_submission_payload(row) for row in rows]
+            })
+            return
+
         if path == "/api/health":
             with connect() as db:
                 count = db.execute("SELECT COUNT(*) FROM problems").fetchone()[0]
