@@ -1510,7 +1510,11 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_BODY_BYTES
+            body_limit = (
+                MAX_PROFILE_BODY_BYTES if path == "/api/profile/update"
+                else 96 * 1024 if path == "/api/solutions"
+                else MAX_BODY_BYTES
+            )
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
@@ -2035,6 +2039,116 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 with connect() as db:
                     record_activity(db, session_user_id, "auth.logout", {})
             self.send_json(200, {"ok": True}, self.send_cookie("", clear=True))
+            return
+
+        if path == "/api/solutions":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            problem_id = str(payload.get("problem_id", "")).strip()
+            solution_text = str(payload.get("solution_text", "")).strip()
+            if not re.fullmatch(r"[A-Za-z0-9._:-]{1,120}", problem_id):
+                self.send_json(400, {"ok": False, "error": "Choose a valid problem."})
+                return
+            if not 20 <= len(solution_text) <= 20000:
+                self.send_json(400, {"ok": False, "error": "A solution must contain between 20 and 20,000 characters."})
+                return
+            try:
+                video_url = validate_video_url(payload.get("video_url"))
+            except ValueError as error:
+                self.send_json(400, {"ok": False, "error": str(error)})
+                return
+
+            created_at = now_iso()
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+            with connect() as db:
+                problem = db.execute(
+                    "SELECT problem_text_en, problem_text_original, solution_text_en, "
+                    "solution_text_original, final_answer, domain FROM problems WHERE problem_id=?",
+                    (problem_id,),
+                ).fetchone()
+                if not problem:
+                    self.send_json(404, {"ok": False, "error": "Problem not found."})
+                    return
+                daily_count = int(db.execute(
+                    "SELECT COUNT(*) FROM solution_submissions WHERE user_id=? AND created_at>=?",
+                    (user_id, cutoff),
+                ).fetchone()[0])
+                if daily_count >= 5:
+                    self.send_json(429, {
+                        "ok": False,
+                        "error": "You have reached today's solution-review limit. Try again tomorrow.",
+                    })
+                    return
+                cursor = db.execute(
+                    """
+                    INSERT INTO solution_submissions(
+                        user_id, problem_id, solution_text, video_url,
+                        ai_status, visibility, created_at
+                    ) VALUES (?, ?, ?, ?, 'pending', 'private', ?)
+                    """,
+                    (user_id, problem_id, solution_text, video_url, created_at),
+                )
+                submission_id = int(cursor.lastrowid)
+                record_activity(db, user_id, "solution.submitted", {
+                    "problem_id": problem_id,
+                    "has_video_link": bool(video_url),
+                })
+                db.commit()
+                problem_text = problem["problem_text_en"] or problem["problem_text_original"] or ""
+                reference_solution = problem["solution_text_en"] or problem["solution_text_original"] or ""
+                final_answer = problem["final_answer"] or ""
+                domain = problem["domain"] or "Mathematics"
+
+            ai_feedback = None
+            ai_status = "awaiting_ai_setup"
+            ai_score = None
+            ai_confidence = None
+            ai_model = None
+            try:
+                ai_feedback = grade_solution_with_ai(
+                    problem_text=problem_text,
+                    student_solution=solution_text,
+                    reference_solution=reference_solution,
+                    final_answer=final_answer,
+                    domain=domain,
+                )
+                if ai_feedback is not None:
+                    ai_status = "graded"
+                    ai_score = int(ai_feedback["score"])
+                    ai_confidence = ai_feedback["confidence"]
+                    ai_model = os.getenv("OI_AI_MODEL", "openai/gpt-4o-mini").strip()
+            except RuntimeError as error:
+                print("[OI AI grading] Submission", submission_id, "could not be graded:", str(error))
+                ai_status = "ai_error"
+
+            feedback_json = (
+                json.dumps(ai_feedback, ensure_ascii=False, separators=(",", ":"))
+                if ai_feedback is not None else None
+            )
+            with connect() as db:
+                db.execute(
+                    """
+                    UPDATE solution_submissions
+                    SET ai_status=?, ai_score=?, ai_confidence=?, ai_feedback_json=?, ai_model=?
+                    WHERE id=? AND user_id=?
+                    """,
+                    (ai_status, ai_score, ai_confidence, feedback_json, ai_model, submission_id, user_id),
+                )
+                row = db.execute(
+                    "SELECT * FROM solution_submissions WHERE id=? AND user_id=?",
+                    (submission_id, user_id),
+                ).fetchone()
+            self.send_json(201, {
+                "ok": True,
+                "submission": solution_submission_payload(row),
+                "ai_enabled": ai_feedback is not None,
+                "message": (
+                    "Your solution was reviewed. The score is provisional feedback, not an official grade."
+                    if ai_feedback is not None
+                    else "Your solution was saved privately. AI review will be available after the platform's AI service is configured."
+                ),
+            })
             return
 
         if path == "/api/attempts":
