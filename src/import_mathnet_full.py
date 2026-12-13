@@ -12,6 +12,7 @@ from pathlib import Path
 
 from language_detection import detect_language, is_compound_language
 from platform_store import IMAGE_DIR, connect, init_db
+from problem_difficulty import estimate_problem_difficulty
 
 DATASET_ID = "ShadenA/MathNet"
 BATCH_SIZE = 200
@@ -79,26 +80,36 @@ def record_for(row, imported_at):
     competition = clean(row.get("competition"))
     solutions = joined_solutions(row.get("solutions_markdown"))
     images = save_images(dataset_id, row.get("images") or [])
+    country = clean(row.get("country"))
+    problem_type = clean(row.get("problem_type"))
+    source_booklet = clean(row.get("source_booklet"))
+    booklet_source = clean(row.get("booklet_source"))
+    difficulty_score = estimate_problem_difficulty(
+        problem_id=problem_id, competition=competition, country=country,
+        domain=domain, problem_type=problem_type, problem_text=statement,
+        solution_text=solutions, topics=topics, source_booklet=source_booklet,
+        booklet_source=booklet_source,
+    )
 
     return (
         problem_id,
         dataset_id,
         competition or "Olympiad problem",
-        clean(row.get("country")),
+        country,
         competition,
         language,
         domain,
-        clean(row.get("problem_type")),
+        problem_type,
         statement,
         statement if language_is_english else None,
         solutions,
         solutions if language_is_english else None,
         clean(row.get("final_answer")),
-        clean(row.get("source_booklet")),
-        clean(row.get("booklet_source")),
+        source_booklet,
+        booklet_source,
         json.dumps(topics, ensure_ascii=False),
         json.dumps(images, ensure_ascii=False),
-        50.0,
+        difficulty_score,
         "source_english" if language_is_english else "pending",
         imported_at,
     )
@@ -138,6 +149,7 @@ def main():
             source_booklet=excluded.source_booklet,
             booklet_source=excluded.booklet_source,
             topics_json=excluded.topics_json, images_json=excluded.images_json,
+            difficulty_score=excluded.difficulty_score,
             imported_at=excluded.imported_at
     """
 
