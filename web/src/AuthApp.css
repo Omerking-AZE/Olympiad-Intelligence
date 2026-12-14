@@ -5,7 +5,7 @@
 .oi-platform-header{position:sticky;top:0;z-index:10;min-height:78px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px clamp(18px,4vw,64px);background:rgba(9,13,24,.82);border-bottom:1px solid var(--oi-line);backdrop-filter:blur(22px)}
 .oi-platform-brand{display:flex;align-items:center;gap:12px;color:var(--oi-text);text-decoration:none;letter-spacing:.11em;font-size:12px;font-weight:800;white-space:nowrap}.oi-platform-brand>span{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#aa8bff,#65c9d5);color:#111528;font-size:26px}.oi-platform-brand i{color:var(--oi-muted);font-style:normal;font-weight:500}
 .oi-platform-nav{display:flex;align-items:center;gap:6px}.oi-platform-nav button{border:0;background:transparent;color:var(--oi-muted);padding:10px 15px;border-radius:12px;font-size:13px;font-weight:700;transition:.2s}.oi-platform-nav button:hover,.oi-platform-nav button.active{color:var(--oi-text);background:rgba(169,139,255,.13)}
-.oi-platform-user{display:flex;align-items:center;gap:14px}.oi-platform-user>div{display:grid;gap:3px;text-align:right}.oi-platform-user strong{font-size:13px}.oi-platform-user small,.oi-platform-footer,.oi-eyebrow{font-family:"DM Mono",monospace;letter-spacing:.12em;font-size:9px;color:var(--oi-muted)}.oi-platform-user button{color:#ddd4ff;background:rgba(169,139,255,.1);border:1px solid rgba(169,139,255,.24);padding:9px 13px;border-radius:11px;font-size:11px;font-weight:700}
+.oi-platform-user{display:flex;align-items:center;gap:14px}.oi-platform-user>div{display:grid;gap:3px;text-align:right}.oi-platform-user strong{font-size:13px}.oi-platform-user small,.oi-platform-footer,.oi-eyebrow{font-family:"DM Mono",monospace;letter-spacing:.12em;font-size:9px;color:var(--oi-muted)}.oi-platform-user > button{color:#ddd4ff;background:rgba(169,139,255,.1);border:1px solid rgba(169,139,255,.24);padding:9px 13px;border-radius:11px;font-size:11px;font-weight:700}
 .oi-platform-content{position:relative;z-index:1;width:min(1240px,calc(100% - 48px));margin:0 auto;padding:48px 0 70px;min-height:calc(100vh - 145px)}
 .oi-welcome-heading{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:35px}.oi-welcome-heading h1{margin:13px 0 10px;font-size:clamp(30px,4vw,47px);letter-spacing:-.045em;line-height:1.08}.oi-welcome-heading p,.oi-section-heading p{margin:0;color:var(--oi-muted);font-size:14px;max-width:630px;line-height:1.7}.oi-welcome-symbol{width:100px;height:100px;flex:none;border:1px solid rgba(169,139,255,.35);border-radius:29px;display:grid;place-items:center;color:#d8c9ff;font-size:58px;background:linear-gradient(145deg,rgba(169,139,255,.18),rgba(113,221,222,.06));box-shadow:0 20px 65px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.18);transform:rotate(7deg)}
 .oi-stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}.oi-stat-card,.oi-panel,.oi-bank-card,.oi-card-note{background:linear-gradient(145deg,rgba(24,36,59,.87),rgba(15,23,39,.9));border:1px solid var(--oi-line);border-radius:19px;box-shadow:0 18px 55px rgba(0,0,0,.14)}.oi-stat-card{padding:21px 22px;min-height:140px}.oi-stat-card>span{display:block;color:var(--oi-muted);font:10px "DM Mono",monospace;letter-spacing:.12em}.oi-stat-card>strong{display:block;font-size:37px;letter-spacing:-.05em;margin-top:14px}.oi-stat-card>strong small{color:var(--oi-accent);font-size:14px;letter-spacing:0}.oi-stat-card p{color:var(--oi-muted);font-size:11px;margin:6px 0 0}.oi-stat-primary{background:linear-gradient(145deg,rgba(100,73,163,.36),rgba(29,35,65,.9));border-color:rgba(169,139,255,.33)}.oi-stat-primary>strong{color:#e2d5ff}
@@ -260,4 +260,52 @@
   .oi-profile-hero-actions{width:100%;justify-content:stretch}
   .oi-profile-hero-actions button{flex:1}
   .oi-user-avatar-button{width:38px;height:38px;min-width:38px;flex-basis:38px}
+}
+
+
+/* Keep the header portrait perfectly circular. The generic workspace button
+   styles must never add rectangular padding or corner radii to the avatar. */
+.oi-platform-user .oi-account-menu > .oi-user-avatar-button{
+  box-sizing:border-box;
+  display:grid;
+  place-items:center;
+  width:42px;
+  height:42px;
+  min-width:42px;
+  max-width:42px;
+  min-height:42px;
+  max-height:42px;
+  aspect-ratio:1 / 1;
+  flex:0 0 42px;
+  padding:1px;
+  overflow:hidden;
+  border:1px solid rgba(205,195,255,.5);
+  border-radius:50%;
+  line-height:0;
+}
+.oi-platform-user .oi-account-menu > .oi-user-avatar-button img{
+  box-sizing:border-box;
+  display:block;
+  width:100%;
+  height:100%;
+  min-width:0;
+  max-width:none;
+  min-height:0;
+  max-height:none;
+  aspect-ratio:1 / 1;
+  flex:none;
+  object-fit:cover;
+  object-position:center;
+  border-radius:50%;
+}
+@media(max-width:620px){
+  .oi-platform-user .oi-account-menu > .oi-user-avatar-button{
+    width:38px;
+    height:38px;
+    min-width:38px;
+    max-width:38px;
+    min-height:38px;
+    max-height:38px;
+    flex-basis:38px;
+  }
 }
