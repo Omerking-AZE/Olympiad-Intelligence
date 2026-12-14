@@ -584,6 +584,7 @@ function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onPro
 
   return (
     <section className="oi-home-page">
+      <DailyProblemCard />
       <div className="oi-home-hero oi-panel">
         <div className="oi-home-hero-copy">
           <span className="oi-home-kicker">{t("A focused space for mathematical growth")}</span>
@@ -634,6 +635,96 @@ function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onPro
       </section>
     </section>
   );
+}
+
+type DailyProblemPayload = {
+  ok: boolean;
+  utc_date: string;
+  next_reset_at: string;
+  problem: Problem | null;
+  participation: "solved" | "attempted" | "skipped" | null;
+  streak: { current: number; longest: number; participation_days: number };
+  previous_official_solution: { date: string; text: string; verified_at: string } | null;
+};
+
+function DailyProblemCard() {
+  const { t } = useLanguage();
+  const [daily, setDaily] = useState<DailyProblemPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [remaining, setRemaining] = useState("");
+
+  const refresh = useCallback(async () => {
+    try {
+      const result = await api<DailyProblemPayload>("/api/daily-problem");
+      setDaily(result);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Daily Problem could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!daily?.next_reset_at) return;
+    const update = () => {
+      const seconds = Math.max(0, Math.floor((Date.parse(daily.next_reset_at) - Date.now()) / 1000));
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const secs = seconds % 60;
+      setRemaining([hours, minutes, secs].map((part) => String(part).padStart(2, "0")).join(":"));
+      if (seconds === 0) void refresh();
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [daily?.next_reset_at, refresh]);
+
+  async function setParticipation(status: "solved" | "attempted" | "skipped") {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api("/api/daily-problem/participation", {
+        method: "POST", body: JSON.stringify({ status }),
+      });
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Your participation could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section className="oi-daily-card oi-panel" aria-labelledby="oi-daily-title">
+    <div className="oi-daily-topline">
+      <div><span className="oi-eyebrow">{t("DAILY PRACTICE")}</span><h2 id="oi-daily-title">{t("Daily Problem")}</h2></div>
+      <div className="oi-daily-countdown"><small>{t("NEW PROBLEM IN")}</small><strong>{remaining || "--:--:--"}</strong><span>UTC</span></div>
+    </div>
+    {loading ? <p className="oi-daily-state">{t("Loading today's problem…")}</p> :
+      error && !daily ? <p className="oi-daily-error">{t(error)}</p> :
+      daily?.problem ? <>
+        <div className="oi-daily-meta">{daily.problem.competition || t("Olympiad mathematics")} · {daily.problem.domain} · {Math.round(daily.problem.difficulty_score)}</div>
+        <h3>{daily.problem.title}</h3>
+        <div className="oi-daily-statement"><ProblemText text={daily.problem.problem_text} images={daily.problem.images || []} /></div>
+        {daily.problem.source_booklet && <small className="oi-daily-source">{daily.problem.source_booklet}</small>}
+        <div className="oi-daily-actions">
+          {(["solved", "attempted", "skipped"] as const).map((status) => <button
+            key={status} type="button" disabled={saving}
+            className={(daily.participation === status ? "active " : "") + "oi-daily-choice"}
+            onClick={() => void setParticipation(status)}
+          >{t(status === "solved" ? "Solved" : status === "attempted" ? "Attempted" : "Skip")}</button>)}
+        </div>
+        <div className="oi-daily-footer">
+          <span>{t("Current streak")}: <b>{daily.streak.current}</b> · {t("Longest")}: <b>{daily.streak.longest}</b></span>
+          {daily.participation && <small>{t("Today's participation")}: {t(daily.participation)}</small>}
+        </div>
+        {error && <p className="oi-daily-error">{t(error)}</p>}
+      </> : <p className="oi-daily-state">{t("No Daily Problem is available yet.")}</p>}
+  </section>;
 }
 
 function ProfilePage({ profile, onSettings, onCard }: { profile: StudentIntelligence; onSettings: () => void; onCard: () => void }) {
