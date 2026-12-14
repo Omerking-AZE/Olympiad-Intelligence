@@ -415,3 +415,25 @@ class TestCompetitionFilterLabels(unittest.TestCase):
             app_server.competition_filter_label("Regional Mathematics Challenge"),
             "Regional Mathematics Challenge",
         )
+
+
+
+class TestDifficultyRangeParsing(unittest.TestCase):
+    def test_all_ten_point_ranges_are_accepted_including_90_to_100(self):
+        expected = [(lower, lower + 10) for lower in range(0, 100, 10)]
+        actual = app_server.parse_difficulty_ranges(
+            [f"{lower}-{lower + 10}" for lower in range(0, 100, 10)]
+        )
+        self.assertEqual(actual, expected)
+
+    def test_duplicate_ranges_are_removed_and_sorted(self):
+        self.assertEqual(
+            app_server.parse_difficulty_ranges(["90-100", "0-10", "90-100"]),
+            [(0, 10), (90, 100)],
+        )
+
+    def test_invalid_ranges_are_rejected(self):
+        for value in ("90-99", "100-110", "not-a-range", "90–100"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    app_server.parse_difficulty_ranges([value])
