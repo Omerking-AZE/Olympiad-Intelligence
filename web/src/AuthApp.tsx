@@ -709,7 +709,7 @@ function DailyProblemCard() {
       daily?.problem ? <>
         <div className="oi-daily-meta">{daily.problem.competition || t("Olympiad mathematics")} · {daily.problem.domain} · {Math.round(daily.problem.difficulty_score)}</div>
         <h3>{daily.problem.title}</h3>
-        <div className="oi-daily-statement"><ProblemText text={daily.problem.problem_text} images={daily.problem.images || []} /></div>
+        <div className="oi-daily-statement"><ProblemText text={daily.problem.problem_text} /></div>
         {daily.problem.source_booklet && <small className="oi-daily-source">{daily.problem.source_booklet}</small>}
         <div className="oi-daily-actions">
           {(["solved", "attempted", "skipped"] as const).map((status) => <button
