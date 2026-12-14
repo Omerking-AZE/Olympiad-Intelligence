@@ -28,27 +28,32 @@ export default function App() {
   const verificationToken = search.get("verify");
   const resetToken = search.get("reset") || undefined;
   const [authMode, setAuthMode] = useState<AuthMode | null>(() => resetToken ? "reset" : null);
-  const [checkingSession, setCheckingSession] = useState(
-    () => !verificationToken && !resetToken,
-  );
+  const [restoredSession, setRestoredSession] = useState<{
+    id: number;
+    email: string;
+    display_name: string;
+  } | null>(null);
 
-  // Restore an existing server-side session when the visitor refreshes the page.
+  // Restore sessions in the background; never make the public site wait for the API.
   useEffect(() => {
     if (verificationToken || resetToken) return;
     let active = true;
     fetch("/api/me", { credentials: "same-origin" })
       .then((response) => {
         if (!response.ok) return null;
-        return response.json() as Promise<{ id: number }>;
+        return response.json() as Promise<{
+          id: number;
+          email: string;
+          display_name: string;
+        }>;
       })
       .then((session) => {
-        if (active && session?.id) setAuthMode("login");
+        if (!active || !session?.id) return;
+        setRestoredSession(session);
+        setAuthMode((currentMode) => currentMode === null ? "login" : currentMode);
       })
       .catch(() => {
-        // No valid session: keep the public landing page visible.
-      })
-      .finally(() => {
-        if (active) setCheckingSession(false);
+        // The public landing page remains usable when the API is asleep or unavailable.
       });
     return () => {
       active = false;
@@ -88,15 +93,6 @@ export default function App() {
     setAuthMode("login");
   }
 
-  if (checkingSession) {
-    return (
-      <main className="oi-public-loading" role="status">
-        <span className="oi-public-loading-mark">∑</span>
-        <span>Restoring your workspace…</span>
-      </main>
-    );
-  }
-
   if (verificationState) {
     return (
       <main className="oi-verification-page">
@@ -134,8 +130,12 @@ export default function App() {
       >
         <AuthApp
           initialMode={authMode}
+          initialSession={restoredSession}
           resetToken={resetToken}
-          onExit={() => setAuthMode(null)}
+          onExit={() => {
+            setRestoredSession(null);
+            setAuthMode(null);
+          }}
         />
       </Suspense>
     );
