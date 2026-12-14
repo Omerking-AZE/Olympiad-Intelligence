@@ -823,7 +823,7 @@ const COMPETITION_SEARCH_NAMES: Record<string, { fullName: string; aliases?: str
 };
 
 function normalizeCompetitionSearch(value: string) {
-  return value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
 function competitionMatchesSearch(competition: string, query: string) {
