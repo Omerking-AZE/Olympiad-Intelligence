@@ -21,6 +21,16 @@ type LanguageContextValue = {
   t: (text: string) => string;
 };
 
+const workspaceUiTranslations: Partial<Record<LanguageCode, Dictionary>> = {
+  es: { "Account": "Cuenta", "Settings": "Ajustes", "Account menu": "Menú de cuenta", "Open your overview": "Abrir tu resumen" },
+  tr: { "Account": "Hesap", "Settings": "Ayarlar", "Account menu": "Hesap menüsü", "Open your overview": "Genel bakışı aç" },
+  az: { "Account": "Hesab", "Settings": "Tənzimləmələr", "Account menu": "Hesab menyusu", "Open your overview": "Ümumi baxışı aç" },
+  zh: { "Account": "账户", "Settings": "设置", "Account menu": "账户菜单", "Open your overview": "打开概览" },
+  ru: { "Account": "Аккаунт", "Settings": "Настройки", "Account menu": "Меню аккаунта", "Open your overview": "Открыть обзор" },
+  fr: { "Account": "Compte", "Settings": "Paramètres", "Account menu": "Menu du compte", "Open your overview": "Ouvrir l’aperçu" },
+  de: { "Account": "Konto", "Settings": "Einstellungen", "Account menu": "Kontomenü", "Open your overview": "Übersicht öffnen" },
+};
+
 const translations: Partial<Record<LanguageCode, Dictionary>> = {
   es: {
     "Home":"Inicio","Platform":"Plataforma","How it works":"Cómo funciona","FAQ":"Preguntas frecuentes","About":"Acerca de","Founder":"Fundador","Contact owner":"Contactar con el responsable","Log in":"Iniciar sesión","Sign up":"Registrarse",
@@ -808,7 +818,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LanguageContextValue>(() => ({
     language,
     setLanguage,
-    t: (text: string) => translations[language]?.[text] || extraTranslations[language]?.[text] || problemBankTranslations[language]?.[text] || text,
+    t: (text: string) => translations[language]?.[text] || extraTranslations[language]?.[text] || problemBankTranslations[language]?.[text] || workspaceUiTranslations[language]?.[text] || text,
   }), [language]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
