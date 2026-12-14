@@ -2,6 +2,8 @@ import unittest
 
 from src.problem_difficulty import (
     calibrate_peer_ratings,
+    competition_family,
+    contest_level_prior,
     estimate_problem,
     estimate_problem_difficulty,
     parse_problem_number,
@@ -83,6 +85,37 @@ class TestProblemDifficulty(unittest.TestCase):
             self.assertLessEqual(value["rating"], 100.0)
             self.assertEqual(value["rating"], round(value["rating"], 1))
             self.assertLessEqual(abs(value["components"]["peer_adjustment"]), 3.0)
+
+
+    def test_contest_classifier_handles_specific_families_before_generic_labels(self):
+        self.assertEqual(competition_family("Harvard-MIT Mathematics Tournament"), "hmmt")
+        self.assertEqual(competition_family("HMMT February", section="General Test"), "hmmt_general")
+        self.assertEqual(competition_family("HMMT", section="Subject Test"), "hmmt_subject")
+        self.assertEqual(competition_family("Baltic Way 2023 Shortlist"), "baltic_way_shortlist")
+        self.assertEqual(competition_family("Baltic Way 2023"), "baltic_way")
+        self.assertEqual(competition_family("Junior Balkan Mathematical Olympiad Shortlist"), "jbmo_selection")
+        self.assertEqual(competition_family("Junior Balkan Mathematical Olympiad"), "jbmo")
+        self.assertEqual(competition_family("IMO Team Selection Test"), "imo_team_selection")
+        self.assertEqual(competition_family("Team Selection Test"), "team_selection")
+        self.assertEqual(competition_family("China National Team Selection Test"), "china_team_selection")
+
+    def test_brazilian_obm_levels_are_distinguished(self):
+        self.assertEqual(competition_family("Brazilian Mathematical Olympiad, Nível 2"), "obm_level2")
+        self.assertEqual(competition_family("Brazilian Math Olympiad Nivel 3"), "obm_level3")
+        self.assertEqual(competition_family("Brazilian Mathematical Olympiad"), "obm")
+
+    def test_contest_profiles_have_expected_ordering(self):
+        self.assertGreater(contest_level_prior("imo_team_selection"), contest_level_prior("team_selection"))
+        self.assertGreater(contest_level_prior("baltic_way"), contest_level_prior("hmmt_general"))
+        self.assertGreater(contest_level_prior("obm_level3"), contest_level_prior("obm_level1"))
+        self.assertGreater(contest_level_prior("jbmo_selection"), contest_level_prior("jbmo"))
+
+    def test_round_section_changes_hmmt_family_and_score(self):
+        general = estimate_problem(**self.base(competition="HMMT", section="General Test"))
+        subject = estimate_problem(**self.base(competition="HMMT", section="Subject Test"))
+        self.assertEqual(general["family"], "hmmt_general")
+        self.assertEqual(subject["family"], "hmmt_subject")
+        self.assertGreater(subject["rating"], general["rating"])
 
     def test_problem_score_only_compatibility_function(self):
         self.assertIsInstance(estimate_problem_difficulty(**self.base()), float)
