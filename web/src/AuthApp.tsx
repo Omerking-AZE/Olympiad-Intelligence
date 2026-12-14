@@ -13,7 +13,7 @@ type Problem = {
   is_machine_translated: boolean; images: string[]; last_result?: "solved" | "attempted" | null;
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
-type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean };
+type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean; competitions?: string[] };
 type Tab = "overview" | "practice" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
@@ -804,30 +804,41 @@ function ProblemDialog({ problem, onClose, onRecorded }: {
 
 function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentIntelligence)=>void }) {
   const { t } = useLanguage();
-  const [items,setItems]=useState<Problem[]>([]);const [query,setQuery]=useState("");const [domain,setDomain]=useState("");
-  const [offset,setOffset]=useState(0);const [total,setTotal]=useState(0);const [selected,setSelected]=useState<Problem|null>(null);
-  const [loading,setLoading]=useState(false);const [error,setError]=useState("");
-  const page=useCallback(async(append:boolean)=>{
-    setLoading(true);setError("");const start=append?offset:0;
-    try {
-      const params=new URLSearchParams({search:query,domain,offset:String(start),limit:"24",unseen:"1"});
-      const result=await api<ProblemsResponse>("/api/problems?"+params.toString());
-      setItems(current=>append?[...current,...result.problems]:result.problems);setTotal(result.total);setOffset(start+result.problems.length);
-    }catch(reason){setError(reason instanceof Error?reason.message:"Could not load problems.");}
-    finally{setLoading(false);}
-  },[domain,offset,query]);
+  const [items,setItems]=useState<Problem[]>([]);
+  const [query,setQuery]=useState("");
+  const [domain,setDomain]=useState("");
+  const [ratingRanges,setRatingRanges]=useState<string[]>([]);
+  const [competitions,setCompetitions]=useState<string[]>([]);
+  const [availableCompetitions,setAvailableCompetitions]=useState<string[]>([]);
+  const [pageIndex,setPageIndex]=useState(0);
+  const [total,setTotal]=useState(0);
+  const [selected,setSelected]=useState<Problem|null>(null);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+  const pageSize=24;
+  const ratingOptions=Array.from({length:10},(_,index)=>({value:`${index*10}-${(index+1)*10}`,label:`${index*10}–${(index+1)*10}`}));
+  const domains=["","Algebra","Geometry","Number Theory","Discrete","Combinatorics","Calculus"];
+
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError("");
-      const params = new URLSearchParams({ search: query, domain, offset: "0", limit: "24", unseen: "1" });
-      api<ProblemsResponse>("/api/problems?" + params.toString())
+      const params = new URLSearchParams({
+        search: query,
+        domain,
+        offset: String(pageIndex*pageSize),
+        limit: String(pageSize),
+        unseen: "1",
+      });
+      ratingRanges.forEach((range)=>params.append("rating_range",range));
+      competitions.forEach((competition)=>params.append("competition",competition));
+      api<ProblemsResponse>("/api/problems?"+params.toString())
         .then((result) => {
           if (cancelled) return;
           setItems(result.problems);
           setTotal(result.total);
-          setOffset(result.problems.length);
+          setAvailableCompetitions(result.competitions || []);
         })
         .catch((reason: unknown) => {
           if (!cancelled) setError(reason instanceof Error ? reason.message : "Could not load problems.");
@@ -835,26 +846,76 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
-    }, 180);
+    },180);
     return () => {
-      cancelled = true;
+      cancelled=true;
       window.clearTimeout(timer);
     };
-  }, [query, domain]);
-  function record(profile:StudentIntelligence){onProfileUpdated(profile);setItems(current=>current.filter(p=>p.problem_id!==selected?.problem_id));setTotal(v=>Math.max(0,v-1));setSelected(null);}
-  const domains=["","Algebra","Geometry","Number Theory","Discrete","Combinatorics","Calculus"];
+  },[query,domain,ratingRanges,competitions,pageIndex]);
+
+  function toggleValue(value:string, values:string[], setter:(next:string[])=>void) {
+    setter(values.includes(value)?values.filter(item=>item!==value):[...values,value]);
+    setPageIndex(0);
+  }
+  function record(profile:StudentIntelligence) {
+    onProfileUpdated(profile);
+    setItems(current=>current.filter(problem=>problem.problem_id!==selected?.problem_id));
+    setTotal(value=>Math.max(0,value-1));
+    setSelected(null);
+  }
+  const pageCount=Math.max(1,Math.ceil(total/pageSize));
+  const activeFilterCount=ratingRanges.length+competitions.length+(domain?1:0);
+
   return <section className="oi-practice-page">
-    <div className="oi-section-heading"><div><span className="oi-eyebrow">{t("PERSONALIZED PROBLEM BANK")}</span><h2>{t("Find your next challenge.")}</h2><p>{t("Each account gets its own practice order and its own rating history.")}</p></div><div className="oi-problem-count"><strong>{total.toLocaleString()}</strong><span>{t("unseen matches")}</span></div></div>
-    <div className="oi-bank-controls"><label className="oi-bank-search"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Search a competition, topic, or statement…")} aria-label={t("Search problems")}/></label>
-      <select value={domain} onChange={e=>setDomain(e.target.value)} aria-label={t("Filter by domain")}>{domains.map(value=><option value={value} key={value}>{value?t(value):t("All domains")}</option>)}</select></div>
+    <div className="oi-section-heading">
+      <div><span className="oi-eyebrow">{t("PERSONALIZED PROBLEM BANK")}</span><h2>{t("Find your next challenge.")}</h2><p>{t("Each account gets its own practice order and its own rating history.")}</p></div>
+      <div className="oi-problem-count"><strong>{total.toLocaleString()}</strong><span>{t("unseen matches")}</span></div>
+    </div>
+    <div className="oi-bank-controls">
+      <label className="oi-bank-search"><span>⌕</span><input value={query} onChange={event=>{setQuery(event.target.value);setPageIndex(0);}} placeholder={t("Search a competition, topic, or statement…")} aria-label={t("Search problems")}/></label>
+      <select value={domain} onChange={event=>{setDomain(event.target.value);setPageIndex(0);}} aria-label={t("Filter by domain")}>{domains.map(value=><option value={value} key={value}>{value?t(value):t("All domains")}</option>)}</select>
+    </div>
+
+    <div className="oi-bank-filter-panel">
+      <div className="oi-bank-filter-heading">
+        <div><strong>{t("Filter problems")}</strong><span>{activeFilterCount ? `${activeFilterCount} ${t("filters active")}` : t("Combine any filters")}</span></div>
+        {activeFilterCount>0&&<button type="button" onClick={()=>{setRatingRanges([]);setCompetitions([]);setDomain("");setPageIndex(0);}}>{t("Clear all")}</button>}
+      </div>
+      <div className="oi-bank-filter-group">
+        <span className="oi-bank-filter-label">{t("Difficulty rating")}</span>
+        <div className="oi-bank-filter-options">
+          {ratingOptions.map(option=><label key={option.value} className={"oi-filter-chip"+(ratingRanges.includes(option.value)?" is-active":"")}>
+            <input type="checkbox" checked={ratingRanges.includes(option.value)} onChange={()=>toggleValue(option.value,ratingRanges,setRatingRanges)}/>
+            <span>{option.label}</span>
+          </label>)}
+        </div>
+      </div>
+      <div className="oi-bank-filter-group">
+        <span className="oi-bank-filter-label">{t("Olympiad / competition")}</span>
+        {availableCompetitions.length===0?<span className="oi-bank-filter-hint">{t("Competition filters will appear when available.")}</span>:
+          <div className="oi-bank-filter-options oi-contest-options">
+            {availableCompetitions.map(competition=><label key={competition} className={"oi-filter-chip"+(competitions.includes(competition)?" is-active":"")}>
+              <input type="checkbox" checked={competitions.includes(competition)} onChange={()=>toggleValue(competition,competitions,setCompetitions)}/>
+              <span>{competition}</span>
+            </label>)}
+          </div>}
+      </div>
+      <p className="oi-bank-filter-hint">{t("Selected difficulty ranges and competitions are combined. Multiple choices within each group are included.")}</p>
+    </div>
+
     {error&&<div className="oi-inline-error">{t(error)}</div>}
-    {!loading&&items.length===0&&<div className="oi-empty-bank"><span>∑</span><strong>{total===0?t("No unseen problems match yet."):t("No problems found.")}</strong><p>{t("Try another search or remove the domain filter. Your recorded problems remain in your profile history.")}</p></div>}
+    {!loading&&items.length===0&&<div className="oi-empty-bank"><span>∑</span><strong>{total===0?t("No unseen problems match yet."):t("No problems found.")}</strong><p>{t("Try another search or remove a filter. Your recorded problems remain in your profile history.")}</p></div>}
     <div className="oi-bank-grid">{items.map((problem,index)=><article key={problem.problem_id} className="oi-bank-card">
-      <div className="oi-bank-card-top"><span>{t(problem.domain)}</span><b>{Math.round(problem.difficulty_score)}</b></div><div className="oi-bank-index">{t("PROBLEM")} {String(index+1).padStart(3,"0")}</div>
+      <div className="oi-bank-card-top"><span>{t(problem.domain)}</span><b>{Math.round(problem.difficulty_score)}</b></div>
+      <div className="oi-bank-index">{t("PROBLEM")} {String(pageIndex*pageSize+index+1).padStart(3,"0")}</div>
       <h3>{problem.title}</h3><p>{[problem.competition,problem.country].filter(Boolean).join(" · ")||t("MathNet problem")}</p>
       <div className="oi-bank-card-bottom"><span className={problem.translation_status==="pending"?"is-pending":""}>{problem.translation_status==="pending"?t("Translate · ")+(problem.language||t("unknown")):problem.is_machine_translated?t("Translated · review"):t("English")}</span><button type="button" onClick={()=>setSelected(problem)}>{t("Open problem")} <span>↗</span></button></div>
     </article>)}</div>
-    {items.length>0&&items.length<total&&<div className="oi-load-more"><button type="button" onClick={()=>void page(true)} disabled={loading}>{loading?t("Loading…"):t("Load more problems")}</button></div>}
+    <div className="oi-bank-pagination">
+      <button type="button" disabled={pageIndex===0||loading} onClick={()=>setPageIndex(value=>Math.max(0,value-1))}>{t("Previous")}</button>
+      <span>{t("Page")} {pageIndex+1} {t("of")} {pageCount} · {total.toLocaleString()} {t("problems")}</span>
+      <button type="button" disabled={(pageIndex+1)*pageSize>=total||loading} onClick={()=>setPageIndex(value=>value+1)}>{t("Next")}</button>
+    </div>
     {selected&&<ProblemDialog problem={selected} onClose={()=>setSelected(null)} onRecorded={record}/>}
   </section>;
 }
