@@ -942,7 +942,6 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   useEffect(() => {
     if (!initialSession) return;
     let active = true;
-    setUser(initialSession);
     api<StudentIntelligence>("/api/profile")
       .then((loaded) => {
         if (active) setProfile(loaded);
