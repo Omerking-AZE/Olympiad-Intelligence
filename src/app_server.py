@@ -54,25 +54,25 @@ def competition_filter_label(value):
     original = str(value or "").strip()
     if not original:
         return ""
-    normalized = re.sub(r"\\s+", " ", original).upper()
+    normalized = re.sub(r"\s+", " ", original).upper()
     patterns = (
-        ("IMO TST", r"\\bIMO\\b.*\\b(TST|TEAM SELECTION|SHORTLIST)\\b|\\b(TST|TEAM SELECTION|SHORTLIST)\\b.*\\bIMO\\b"),
-        ("HMMT", r"\\bHMMT\\b"),
-        ("USAJMO", r"\\bUSAJMO\\b"),
-        ("USAMO", r"\\bUSAMO\\b"),
-        ("AMC 8", r"\\bAMC\\s*8\\b"),
-        ("AMC 10", r"\\bAMC\\s*10\\b"),
-        ("AMC 12", r"\\bAMC\\s*12\\b"),
-        ("AIME", r"\\bAIME\\b"),
-        ("JBMO", r"\\bJBMO\\b|JUNIOR BALKAN MATHEMATICAL"),
-        ("EGMO", r"\\bEGMO\\b|EUROPEAN GIRLS"),
-        ("APMO", r"\\bAPMO\\b|ASIA PACIFIC MATHEMATICAL"),
-        ("RMM", r"\\bRMM\\b|ROMANIAN MASTER OF MATHEMATICS"),
-        ("PUMaC", r"\\bPUMAC\\b"),
-        ("ARML", r"\\bARML\\b"),
-        ("Putnam", r"\\bPUTNAM\\b"),
-        ("Balkan MO", r"\\bBALKAN\\b"),
-        ("IMO", r"\\bIMO\\b|INTERNATIONAL MATHEMATICAL OLYMPIAD"),
+        ("IMO TST", r"\bIMO\\b.*\\b(TST|TEAM SELECTION|SHORTLIST)\\b|\\b(TST|TEAM SELECTION|SHORTLIST)\\b.*\\bIMO\\b"),
+        ("HMMT", r"\bHMMT\\b"),
+        ("USAJMO", r"\bUSAJMO\\b"),
+        ("USAMO", r"\bUSAMO\\b"),
+        ("AMC 8", r"\bAMC\\s*8\\b"),
+        ("AMC 10", r"\bAMC\\s*10\\b"),
+        ("AMC 12", r"\bAMC\\s*12\\b"),
+        ("AIME", r"\bAIME\\b"),
+        ("JBMO", r"\bJBMO\\b|JUNIOR BALKAN MATHEMATICAL"),
+        ("EGMO", r"\bEGMO\\b|EUROPEAN GIRLS"),
+        ("APMO", r"\bAPMO\\b|ASIA PACIFIC MATHEMATICAL"),
+        ("RMM", r"\bRMM\\b|ROMANIAN MASTER OF MATHEMATICS"),
+        ("PUMaC", r"\bPUMAC\\b"),
+        ("ARML", r"\bARML\\b"),
+        ("Putnam", r"\bPUTNAM\\b"),
+        ("Balkan MO", r"\bBALKAN\\b"),
+        ("IMO", r"\bIMO\\b|INTERNATIONAL MATHEMATICAL OLYMPIAD"),
     )
     for label, pattern in patterns:
         if re.search(pattern, normalized):
