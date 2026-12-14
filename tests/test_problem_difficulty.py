@@ -98,6 +98,9 @@ class TestProblemDifficulty(unittest.TestCase):
         self.assertEqual(competition_family("IMO Team Selection Test"), "imo_team_selection")
         self.assertEqual(competition_family("Team Selection Test"), "team_selection")
         self.assertEqual(competition_family("China National Team Selection Test"), "china_team_selection")
+        self.assertEqual(competition_family("IMO HK TST"), "imo_team_selection")
+        self.assertEqual(competition_family("AIME 2024"), "aime")
+        self.assertEqual(competition_family("AMC 12 2024"), "amc12")
 
     def test_brazilian_obm_levels_are_distinguished(self):
         self.assertEqual(competition_family("Brazilian Mathematical Olympiad, Nível 2"), "obm_level2")
