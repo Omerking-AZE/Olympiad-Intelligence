@@ -15,7 +15,7 @@ import statistics
 
 MIN_PROBLEM_RATING = 0.0
 MAX_PROBLEM_RATING = 100.0
-DIFFICULTY_RATING_VERSION = 2
+DIFFICULTY_RATING_VERSION = 3
 
 
 def clean(value):
@@ -61,12 +61,12 @@ def _normalized_contest_text(*values):
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
-def competition_family(competition, country="", source_booklet="", booklet_source=""):
+def competition_family(competition, country="", source_booklet="", booklet_source="", section=""):
     """Classify named contests from most specific to broadest families.
 
     Generic team-selection labels are deliberately NOT treated as IMO TSTs.
     """
-    text = _normalized_contest_text(competition, country, source_booklet, booklet_source)
+    text = _normalized_contest_text(competition, country, source_booklet, booklet_source, section)
     has_selection = any(term in text for term in (
         "team selection", "selection test", "selection tests",
         "selection contest", "selection camp", "training camp",
@@ -371,7 +371,7 @@ def estimate_problem(
     aops_match_status="not_checked",
     aops_solution_text=None,
 ):
-    family = competition_family(competition, country, source_booklet, booklet_source)
+    family = competition_family(competition, country, source_booklet, booklet_source, section)
     contest = contest_level_prior(family)
     parsed_year = parse_year(competition, year)
     number = parse_problem_number(problem_number)
