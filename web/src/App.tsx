@@ -129,6 +129,7 @@ export default function App() {
         }
       >
         <AuthApp
+          key={restoredSession?.id ?? "anonymous"}
           initialMode={authMode}
           initialSession={restoredSession}
           resetToken={resetToken}
