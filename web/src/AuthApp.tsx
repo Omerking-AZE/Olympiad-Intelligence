@@ -667,7 +667,14 @@ function DailyProblemCard() {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    api<DailyProblemPayload>("/api/daily-problem")
+      .then((result) => { if (active) { setDaily(result); setError(""); } })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Daily Problem could not be loaded."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!daily?.next_reset_at) return;
     const update = () => {
