@@ -332,3 +332,5 @@
 .oi-daily-state,.oi-daily-error{font-size:13px;color:var(--oi-muted)}
 .oi-daily-error{color:#ffaaa9}
 @media(max-width:600px){.oi-daily-topline{align-items:flex-start}.oi-daily-countdown strong{font-size:17px}.oi-daily-choice{flex:1;padding:10px 12px}.oi-daily-footer{display:grid}}
+
+.oi-daily-images{display:grid;gap:12px;margin-top:16px}.oi-daily-images img{max-width:100%;max-height:440px;object-fit:contain;border:1px solid var(--oi-line);border-radius:12px;background:#fff;padding:8px}
