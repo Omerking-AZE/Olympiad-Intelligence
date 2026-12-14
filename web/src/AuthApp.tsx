@@ -585,6 +585,7 @@ function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onPro
   return (
     <section className="oi-home-page">
       <DailyProblemCard />
+      <WeeklyChallengeCard />
       <div className="oi-home-hero oi-panel">
         <div className="oi-home-hero-copy">
           <span className="oi-home-kicker">{t("A focused space for mathematical growth")}</span>
@@ -734,6 +735,136 @@ function DailyProblemCard() {
         </div>
         {error && <p className="oi-daily-error">{t(error)}</p>}
       </> : <p className="oi-daily-state">{t("No Daily Problem is available yet.")}</p>}
+  </section>;
+}
+
+type WeeklyChallengePayload = {
+  ok: boolean;
+  week_start: string;
+  week_end: string;
+  next_reset_at: string;
+  status: "open" | "closed" | "finalized";
+  problem: Problem | null;
+  submission: {
+    id: number; solution_text: string; score: number | null;
+    verification_status: "pending" | "verified" | "rejected";
+    leaderboard_opt_in: number; submitted_at: string;
+  } | null;
+  leaderboard: { display_name: string; score: number; rank: number; verification_status: "verified" }[];
+  leaderboard_count: number;
+  leaderboard_opt_in: boolean;
+};
+
+function WeeklyChallengeCard() {
+  const { t } = useLanguage();
+  const [challenge, setChallenge] = useState<WeeklyChallengePayload | null>(null);
+  const [solution, setSolution] = useState("");
+  const [optIn, setOptIn] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [remaining, setRemaining] = useState("");
+
+  const refresh = useCallback(async () => {
+    try {
+      const result = await api<WeeklyChallengePayload>("/api/weekly-challenge");
+      setChallenge(result);
+      setSolution(result.submission?.solution_text || "");
+      setOptIn(Boolean(result.submission?.leaderboard_opt_in));
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Weekly Challenge could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api<WeeklyChallengePayload>("/api/weekly-challenge")
+      .then((result) => {
+        if (!active) return;
+        setChallenge(result);
+        setSolution(result.submission?.solution_text || "");
+        setOptIn(Boolean(result.submission?.leaderboard_opt_in));
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Weekly Challenge could not be loaded.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!challenge?.next_reset_at) return;
+    const update = () => {
+      const seconds = Math.max(0, Math.floor((Date.parse(challenge.next_reset_at) - Date.now()) / 1000));
+      const days = Math.floor(seconds / 86400);
+      const hours = Math.floor((seconds % 86400) / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const secs = seconds % 60;
+      setRemaining(days + "d " + [hours, minutes, secs].map((part) => String(part).padStart(2, "0")).join(":"));
+      if (seconds === 0) void refresh();
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [challenge?.next_reset_at, refresh]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving || !solution.trim()) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api("/api/weekly-challenge/submit", {
+        method: "POST",
+        body: JSON.stringify({ solution_text: solution, leaderboard_opt_in: optIn }),
+      });
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Your solution could not be submitted.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section className="oi-weekly-card oi-panel" aria-labelledby="oi-weekly-title">
+    <div className="oi-weekly-heading">
+      <div><span className="oi-eyebrow">{t("WEEKLY PRACTICE")}</span><h2 id="oi-weekly-title">{t("Weekly Challenge")}</h2>
+        <p>{t("One shared olympiad problem. Solve it, submit your reasoning, and compare verified results.")}</p></div>
+      <div className="oi-weekly-countdown"><small>{t("WEEK ENDS IN")}</small><strong>{remaining || "--"}</strong><span>UTC</span></div>
+    </div>
+    {loading ? <p>{t("Loading Weekly Challenge…")}</p> : error && !challenge ? <p className="oi-daily-error">{t(error)}</p> :
+      challenge?.problem ? <>
+        <div className="oi-daily-meta">{challenge.problem.competition || t("Olympiad mathematics")} · {challenge.problem.domain}</div>
+        <h3>{challenge.problem.title}</h3>
+        <div className="oi-daily-statement"><ProblemText text={challenge.problem.problem_text} /></div>
+        {challenge.problem.images?.length > 0 && <div className="oi-daily-images">{challenge.problem.images.map((src, index) =>
+          <img key={src} src={src} alt={t("Weekly Challenge figure") + " " + (index + 1)} loading="lazy" />
+        )}</div>}
+        {challenge.status === "open" ? <form className="oi-weekly-submit" onSubmit={(event) => void submit(event)}>
+          <label htmlFor="oi-weekly-solution">{t("Your solution")}</label>
+          <textarea id="oi-weekly-solution" value={solution} onChange={(event) => setSolution(event.target.value)}
+            maxLength={30000} rows={7} required placeholder={t("Write your proof or solution here. LaTeX is supported.")} />
+          <label className="oi-weekly-optin"><input type="checkbox" checked={optIn} onChange={(event) => setOptIn(event.target.checked)} />
+            <span>{t("Show my display name and verified score on the public leaderboard")}</span></label>
+          <button type="submit" className="oi-primary-cta" disabled={saving || !solution.trim()}>{saving ? t("Submitting…") : t("Submit solution")}</button>
+          {challenge.submission && <small>{t("You can update your submission until the challenge closes. Each update returns it to review.")}</small>}
+        </form> : <p className="oi-weekly-closed">{t("Submissions are closed. Final results are published after assessment.")}</p>}
+        {challenge.submission && <div className="oi-weekly-status">
+          <b>{t("Your submission")}: {t(challenge.submission.verification_status)}</b>
+          {challenge.submission.score !== null && <span>{t("Verified score")}: {challenge.submission.score}/10</span>}
+        </div>}
+        <div className="oi-weekly-leaderboard">
+          <div className="oi-weekly-leaderboard-head"><h3>{t("Verified leaderboard")}</h3><span>{challenge.leaderboard_count}</span></div>
+          {challenge.leaderboard.length ? <ol>{challenge.leaderboard.map((entry, index) =>
+            <li key={entry.rank + "-" + entry.display_name + "-" + index}>
+              <b>{entry.rank}</b><span>{entry.display_name}</span><strong>{entry.score}/10</strong>
+            </li>)}</ol> : <p>{t("No verified public results yet. Opt in to appear after your score is verified.")}</p>}
+        </div>
+      </> : <p>{t("No Weekly Challenge is available yet.")}</>}
+    {error && challenge && <p className="oi-daily-error">{t(error)}</p>}
   </section>;
 }
 
