@@ -37,6 +37,8 @@ high-confidence AoPS match. No problem number is fabricated.
 
 ## Initial estimate
 
+Contest-specific profiles (rating method version 3) also distinguish HMMT General/Subject/Team/Guts rounds when round metadata is present; Baltic Way and its shortlist; JBMO and its selection shortlist; Brazilian OBM Levels 1–3 and university category; and explicitly named national team-selection tests. A generic "Team Selection Test" is not assumed to be an IMO team-selection test. When a round or level is absent from the source metadata, the classifier uses the broader contest family rather than guessing.
+
 The initial estimate combines:
 
 - 68% contest-level baseline plus a real printed problem-position adjustment;
@@ -46,7 +48,7 @@ The initial estimate combines:
 - 4% mathematical domain;
 - a small problem-format adjustment for proof-only, answer-only and MCQ records.
 
-Contest baselines distinguish, for example, IMO, IMO Shortlist, USAMO, APMO,
+Contest baselines distinguish, for example, IMO, IMO Shortlist, explicitly named IMO team-selection tests, HMMT rounds, Baltic Way, JBMO stages, Brazilian OBM levels, USAMO, APMO,
 EGMO, RMM, national olympiads, AIME, AMC and junior contests. Position is used
 only when the number is known. It is a coarse prior, not a claim that all years
 or all problem sets follow an identical difficulty order.
