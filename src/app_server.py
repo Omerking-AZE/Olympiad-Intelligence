@@ -80,6 +80,21 @@ def competition_filter_label(value):
     return original
 
 
+def parse_difficulty_ranges(raw_values):
+    """Parse supported ten-point difficulty bands, including the 90-100 band."""
+    parsed = []
+    for raw_range in list(raw_values or [])[:10]:
+        match = re.fullmatch(r"(\d{1,3})-(\d{1,3})", str(raw_range).strip())
+        if not match:
+            raise ValueError("Invalid difficulty range.")
+        lower, upper = int(match.group(1)), int(match.group(2))
+        if lower not in range(0, 100, 10) or upper != lower + 10:
+            raise ValueError("Invalid difficulty range.")
+        parsed.append((lower, upper))
+    return sorted(set(parsed))
+
+
+
 def admin_email_allowlist():
     """Return the explicitly configured admin account email addresses."""
     return {
@@ -1361,7 +1376,6 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 if str(value).strip()
             ][:30]
             rating_range_values = params.get("rating_range", [])[:10]
-            rating_ranges = []
             try:
                 limit = min(max(int(params.get("limit", ["24"])[0]), 1), 50)
                 offset = min(max(int(params.get("offset", ["0"])[0]), 0), 1000000)
@@ -1369,17 +1383,11 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 self.send_json(400, {"ok": False, "error": "Invalid pagination values."})
                 return
 
-            for raw_range in rating_range_values:
-                match = re.fullmatch(r"(\\d{1,3})-(\\d{1,3})", str(raw_range).strip())
-                if not match:
-                    self.send_json(400, {"ok": False, "error": "Invalid difficulty range."})
-                    return
-                lower, upper = int(match.group(1)), int(match.group(2))
-                if lower not in range(0, 100, 10) or upper != lower + 10:
-                    self.send_json(400, {"ok": False, "error": "Invalid difficulty range."})
-                    return
-                rating_ranges.append((lower, upper))
-            rating_ranges = sorted(set(rating_ranges))
+            try:
+                rating_ranges = parse_difficulty_ranges(rating_range_values)
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid difficulty range."})
+                return
 
             unseen = params.get("unseen", ["1"])[0] != "0"
             clauses = []
