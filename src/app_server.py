@@ -857,7 +857,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     "utc_date": today,
                     "next_reset_at": (datetime.now(timezone.utc).replace(
                         hour=0, minute=0, second=0, microsecond=0
-                    ) + __import__("datetime").timedelta(days=1)).isoformat(),
+                    ) + timedelta(days=1)).isoformat(),
                     "problem": safe_problem(problem_row, user_id, db) if problem_row else None,
                     "participation": participation,
                     "streak": streak,
