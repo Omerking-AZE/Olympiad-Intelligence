@@ -920,9 +920,9 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   </section>;
 }
 
-export default function AuthApp({ initialMode = "signup", resetToken, onExit }: { initialMode?: "login" | "signup" | "reset"; resetToken?: string; onExit?: () => void }) {
+export default function AuthApp({ initialMode = "signup", initialSession = null, resetToken, onExit }: { initialMode?: "login" | "signup" | "reset"; initialSession?: User | null; resetToken?: string; onExit?: () => void }) {
   const { t } = useLanguage();
-  const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
+  const [user,setUser]=useState<User|null>(initialSession);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
     return requested === "overview" || requested === "practice" || requested === "profile" || requested === "card" || requested === "settings"
@@ -939,14 +939,20 @@ export default function AuthApp({ initialMode = "signup", resetToken, onExit }: 
   }, [tab]);
 
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
-  useEffect(()=>{
-    let active=true;
-    api<{id:number;email:string;display_name:string}>("/api/me").then(async session=>{
-      if(!active)return;setUser({id:session.id,email:session.email,display_name:session.display_name});
-      try { const loaded=await api<StudentIntelligence>("/api/profile");if(active)setProfile(loaded); } catch(reason) { if(active)setError(reason instanceof Error?reason.message:"Profile unavailable."); }
-    }).catch(()=>{ /* No active session: leave the sign-in form available. */ });
-    return()=>{active=false;};
-  },[]);
+  useEffect(() => {
+    if (!initialSession) return;
+    let active = true;
+    api<StudentIntelligence>("/api/profile")
+      .then((loaded) => {
+        if (active) setProfile(loaded);
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Profile unavailable.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialSession]);
   async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");onExit?.();}
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name,t]);
