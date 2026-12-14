@@ -393,3 +393,25 @@ class TestAccountSecurity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCompetitionFilterLabels(unittest.TestCase):
+    def test_known_olympiad_names_are_normalized(self):
+        cases = {
+            "HMMT February 2025": "HMMT",
+            "Harvard-MIT Mathematics Tournament (HMMT)": "HMMT",
+            "International Mathematical Olympiad 2024": "IMO",
+            "IMO Team Selection Test": "IMO TST",
+            "AIME I 2023": "AIME",
+            "USAJMO 2022": "USAJMO",
+            "Junior Balkan Mathematical Olympiad": "JBMO",
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(app_server.competition_filter_label(source), expected)
+
+    def test_unknown_contest_name_is_preserved(self):
+        self.assertEqual(
+            app_server.competition_filter_label("Regional Mathematics Challenge"),
+            "Regional Mathematics Challenge",
+        )
