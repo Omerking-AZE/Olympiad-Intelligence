@@ -14,7 +14,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean; competitions?: string[] };
-type Tab = "overview" | "practice" | "profile" | "card" | "settings";
+type Tab = "home" | "overview" | "practice" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -524,15 +524,21 @@ async function prepareAvatar(file: File): Promise<string> {
     image.src = objectUrl;
     await image.decode();
 
-    const sourceSize = Math.min(image.naturalWidth, image.naturalHeight);
-    const sourceX = Math.floor((image.naturalWidth - sourceSize) / 2);
-    const sourceY = Math.floor((image.naturalHeight - sourceSize) / 2);
     const canvas = document.createElement("canvas");
     canvas.width = 512;
     canvas.height = 512;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Image editing is not supported in this browser.");
-    context.drawImage(image, sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
+
+    // Fit the full source image into a square without stretching or cropping it.
+    const scale = Math.min(512 / image.naturalWidth, 512 / image.naturalHeight);
+    const drawWidth = Math.round(image.naturalWidth * scale);
+    const drawHeight = Math.round(image.naturalHeight * scale);
+    const drawX = Math.round((512 - drawWidth) / 2);
+    const drawY = Math.round((512 - drawHeight) / 2);
+    context.fillStyle = "#111a2b";
+    context.fillRect(0, 0, 512, 512);
+    context.drawImage(image, drawX, drawY, drawWidth, drawHeight);
 
     const encode = (type: string, quality: number) => new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The image could not be prepared.")), type, quality);
@@ -553,7 +559,84 @@ async function prepareAvatar(file: File): Promise<string> {
   }
 }
 
-function ProfilePage({ profile, onSettings }: { profile: StudentIntelligence; onSettings: () => void }) {
+function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onProblemBank: () => void }) {
+  const { t } = useLanguage();
+  const features = [
+    {
+      number: "01",
+      mark: "∑",
+      title: "Understand your strengths",
+      description: "Build a personal picture of your mathematical skills across algebra, geometry, number theory, proof, and more.",
+    },
+    {
+      number: "02",
+      mark: "⌕",
+      title: "Find your next problem",
+      description: "Explore an olympiad problem bank by topic, competition, and estimated difficulty.",
+    },
+    {
+      number: "03",
+      mark: "↗",
+      title: "Make progress visible",
+      description: "Record your practice, follow your progress, and develop a player card that reflects your work.",
+    },
+  ];
+
+  return (
+    <section className="oi-home-page">
+      <div className="oi-home-hero oi-panel">
+        <div className="oi-home-hero-copy">
+          <span className="oi-home-kicker">{t("A focused space for mathematical growth")}</span>
+          <h1>{t("Think deeper.")}<br /><em>{t("Go further.")}</em></h1>
+          <p>{t("Olympiad Intelligence helps students explore challenging mathematics, understand their skills, and make every practice session count.")}</p>
+          <div className="oi-home-actions">
+            <button className="oi-primary-cta" type="button" onClick={onProblemBank}>{t("Explore the problem bank ↗")}</button>
+            <button className="oi-home-secondary" type="button" onClick={onOverview}>{t("Open your overview")}</button>
+          </div>
+          <div className="oi-home-proofline">
+            <span>✦</span><span>{t("Practice with purpose")}</span><i /><span>{t("Learn from every problem")}</span>
+          </div>
+        </div>
+        <div className="oi-home-visual" aria-hidden="true">
+          <div className="oi-home-orbit oi-home-orbit-one" />
+          <div className="oi-home-orbit oi-home-orbit-two" />
+          <div className="oi-home-symbol">∑</div>
+          <span className="oi-home-coordinate">MATHEMATICS / DATA / PROGRESS</span>
+          <span className="oi-home-index">OI — 01</span>
+        </div>
+      </div>
+
+      <section className="oi-home-section" aria-labelledby="oi-home-features-title">
+        <div className="oi-home-section-heading">
+          <div><span className="oi-eyebrow">{t("THE PLATFORM")}</span><h2 id="oi-home-features-title">{t("A better way to approach")} <em>{t("every challenge.")}</em></h2></div>
+          <span className="oi-home-section-index">01 / 03</span>
+        </div>
+        <div className="oi-home-feature-grid">
+          {features.map((feature) => (
+            <article className="oi-home-feature" key={feature.number}>
+              <div className="oi-home-feature-top"><span>{feature.number} / 03</span><b>{feature.mark}</b></div>
+              <h3>{t(feature.title)}</h3>
+              <p>{t(feature.description)}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="oi-home-about oi-panel">
+        <div>
+          <span className="oi-eyebrow">{t("ABOUT THE PROJECT / 01")}</span>
+          <h2>{t("A more intelligent way to approach mathematical olympiads.")}</h2>
+        </div>
+        <div>
+          <p>{t("Olympiad Intelligence is an independent educational technology project exploring how mathematics, programming, and data can make olympiad preparation more structured. It helps students discover problems, reflect on their skills, and make their practice more purposeful. Its indicators are learning tools, not official contest ratings.")}</p>
+          <div className="oi-home-tags"><span>{t("MATHEMATICS")}</span><span>{t("DATA & AI")}</span><span>{t("PROBLEM SOLVING")}</span></div>
+        </div>
+      </section>
+    </section>
+  );
+}
+
+function ProfilePage({ profile, onSettings, onCard }: { profile: StudentIntelligence; onSettings: () => void; onCard: () => void }) {
   const { t } = useLanguage();
   const [filter, setFilter] = useState<"solved" | "attempted">("solved");
   const [problems, setProblems] = useState<ProfileProblem[]>([]);
@@ -590,7 +673,10 @@ function ProfilePage({ profile, onSettings }: { profile: StudentIntelligence; on
           <small>{t("Member since")} {formatProfileDate(profile.created_at)}</small>
         </div>
       </div>
-      <button type="button" className="oi-secondary-cta" onClick={onSettings}>{t("Edit profile")} ↗</button>
+      <div className="oi-profile-hero-actions">
+        <button type="button" className="oi-secondary-cta" onClick={onCard}>{t("My card")} ↗</button>
+        <button type="button" className="oi-secondary-cta" onClick={onSettings}>{t("Edit profile")} ↗</button>
+      </div>
     </div>
 
     <div className="oi-stats-grid oi-profile-stat-grid">
@@ -995,15 +1081,15 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   const [user,setUser]=useState<User|null>(initialSession);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "overview" || requested === "practice" || requested === "profile" || requested === "card" || requested === "settings"
+    return requested === "home" || requested === "overview" || requested === "practice" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
-      : "overview";
+      : "home";
   });
   const [error,setError]=useState("");
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (tab === "overview") url.searchParams.delete("tab");
+    if (tab === "home") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
     window.history.replaceState({}, "", url.pathname + url.search + url.hash);
   }, [tab]);
@@ -1023,31 +1109,36 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       active = false;
     };
   }, [initialSession]);
-  async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");onExit?.();}
+  async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("home");onExit?.();}
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name,t]);
   
   if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
   return <main className="oi-platform">
     <header className="oi-platform-header">
-      <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("overview");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
+      <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("home");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
       <nav className="oi-platform-nav" aria-label={t("Workspace")}>
+        <button className={tab==="home"?"active":""} onClick={()=>setTab("home")} type="button">{t("Home")}</button>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
-        <button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")} type="button">{t("Profile")}</button>
-        <button className={tab==="card"?"active":""} onClick={()=>setTab("card")} type="button">{t("My card")}</button>
-        <button className={tab==="settings"?"active":""} onClick={()=>setTab("settings")} type="button">{t("Settings")}</button>
       </nav>
       <div className="oi-platform-user">
-        <button type="button" className="oi-user-avatar-button" onClick={()=>setTab("profile")} aria-label={t("Open profile")}>
-          {profile?.avatar_data ? <img src={profile.avatar_data} alt="" /> : <span>{user.display_name.trim().charAt(0).toUpperCase() || "∑"}</span>}
-        </button>
+        <div className="oi-account-menu">
+          <button type="button" className="oi-user-avatar-button" onClick={()=>setTab("profile")} aria-label={t("Open account menu")} aria-haspopup="menu">
+            {profile?.avatar_data ? <img src={profile.avatar_data} alt="" /> : <span>{user.display_name.trim().charAt(0).toUpperCase() || "∑"}</span>}
+          </button>
+          <div className="oi-account-dropdown" role="menu" aria-label={t("Account menu")}>
+            <button type="button" role="menuitem" onClick={()=>setTab("profile")}>{t("Account")}</button>
+            <button type="button" role="menuitem" onClick={()=>setTab("settings")}>{t("Settings")}</button>
+          </div>
+        </div>
         <div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div>
         <LanguageSwitcher closeDelayMs={350} />
         <button type="button" onClick={logout}>{t("Log out ↗")}</button>
       </div>
     </header>
     <div className="oi-platform-content">
+      {tab==="home"&&<HomePage onOverview={()=>setTab("overview")} onProblemBank={()=>setTab("practice")}/>}
       {tab==="overview"&&profile&&<section className="oi-overview-page">
         <div className="oi-welcome-heading"><div><span className="oi-eyebrow">{t("YOUR MATHEMATICS WORKSPACE")}</span><h1>{greeting}</h1><p>{t("Explore your skills, build a problem-solving record, and let your profile reflect the work you put in.")}</p></div><div className="oi-welcome-symbol">∑</div></div>
         <div className="oi-stats-grid">
@@ -1065,7 +1156,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
         <div className="oi-profile-footnote"><span>✦</span><p>{t("Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.")}</p></div>
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
-      {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")}/>}
+      {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")} onCard={()=>setTab("card")}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
       {tab==="settings"&&profile&&<ProfileSettings profile={profile} onProfileUpdated={(updated)=>{setProfile(updated);setUser(current=>current?{...current,display_name:updated.student_name}:current);}}/>}
       <LocationShareCard managed />
