@@ -900,6 +900,39 @@ class PlatformHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": True, "problems": count, "database": str(DB_PATH.name)})
             return
 
+        if path == "/api/admin/weekly-challenge/submissions":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            query = parse_qs(parsed.query)
+            week_start = str((query.get("week_start") or [""])[0])
+            if not week_start:
+                week_start, _ = weekly_period()
+            try:
+                datetime.strptime(week_start, "%Y-%m-%d")
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "A valid week start date is required."})
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT s.id, s.user_id, u.display_name, s.solution_text, s.images_json,
+                           s.score, s.verification_status, s.leaderboard_opt_in,
+                           s.submitted_at, s.assessed_at
+                    FROM weekly_submissions s
+                    JOIN users u ON u.id=s.user_id
+                    WHERE s.week_start=?
+                    ORDER BY s.submitted_at ASC
+                    """,
+                    (week_start,),
+                ).fetchall()
+                submissions = [
+                    {**dict(row), "images": json.loads(row["images_json"] or "[]")}
+                    for row in rows
+                ]
+            self.send_json(200, {"ok": True, "week_start": week_start, "submissions": submissions})
+            return
+
         if path == "/api/weekly-challenge":
             now = datetime.now(timezone.utc)
             week_start, week_end = weekly_period(now)
