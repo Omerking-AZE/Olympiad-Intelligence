@@ -847,6 +847,7 @@ function WeeklyChallengeCard() {
           <label htmlFor="oi-weekly-solution">{t("Your solution")}</label>
           <textarea id="oi-weekly-solution" value={solution} onChange={(event) => setSolution(event.target.value)}
             maxLength={30000} rows={7} required placeholder={t("Write your proof or solution here. LaTeX is supported.")} />
+          {solution.trim() && <div className="oi-weekly-preview"><small>{t("SOLUTION PREVIEW")}</small><ProblemText text={solution} /></div>}
           <label className="oi-weekly-optin"><input type="checkbox" checked={optIn} onChange={(event) => setOptIn(event.target.checked)} />
             <span>{t("Show my display name and verified score on the public leaderboard")}</span></label>
           <button type="submit" className="oi-primary-cta" disabled={saving || !solution.trim()}>{saving ? t("Submitting…") : t("Submit solution")}</button>
