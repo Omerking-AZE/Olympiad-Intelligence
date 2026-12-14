@@ -204,6 +204,11 @@ def ensure_weekly_challenge(db, week_start, week_end):
         """,
         (week_start, week_end, problem_id, now_iso()),
     )
+    if datetime.now(timezone.utc).date().isoformat() >= week_end:
+        db.execute(
+            "UPDATE weekly_challenges SET status='closed' WHERE week_start=? AND status='open'",
+            (week_start,),
+        )
     return week_start
 
 
@@ -1746,6 +1751,89 @@ class PlatformHandler(BaseHTTPRequestHandler):
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/admin/weekly-challenge/assess":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                submission_id = int(payload.get("submission_id"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid submission ID is required."})
+                return
+            decision = str(payload.get("decision", "")).strip().lower()
+            score = payload.get("score")
+            if decision not in {"verified", "rejected"}:
+                self.send_json(400, {"ok": False, "error": "Choose verified or rejected."})
+                return
+            if decision == "verified" and (isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 10):
+                self.send_json(400, {"ok": False, "error": "Verified scores must be whole numbers from 0 to 10."})
+                return
+            if decision == "rejected":
+                score = None
+            with connect() as db:
+                row = db.execute(
+                    "SELECT week_start, user_id FROM weekly_submissions WHERE id=?",
+                    (submission_id,),
+                ).fetchone()
+                if not row:
+                    self.send_json(404, {"ok": False, "error": "Submission not found."})
+                    return
+                db.execute(
+                    """
+                    UPDATE weekly_submissions
+                    SET score=?, verification_status=?, assessed_at=?, assessed_by=?
+                    WHERE id=?
+                    """,
+                    (score, decision, now_iso(), admin_id, submission_id),
+                )
+                record_admin_audit(
+                    db, admin_id, "weekly_challenge.submission_assessed",
+                    "weekly_submission", submission_id,
+                    {"decision": decision, "score": score, "week_start": row["week_start"]},
+                )
+                record_activity(db, row["user_id"], "weekly_challenge.assessed", {
+                    "week_start": row["week_start"], "verification_status": decision,
+                })
+            self.send_json(200, {"ok": True, "submission_id": submission_id,
+                                 "verification_status": decision, "score": score})
+            return
+
+        if path == "/api/admin/weekly-challenge/announce-results":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                week_start = str(payload.get("week_start", ""))
+                datetime.strptime(week_start, "%Y-%m-%d")
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid week start date is required."})
+                return
+            with connect() as db:
+                challenge = db.execute(
+                    "SELECT status, week_end FROM weekly_challenges WHERE week_start=?",
+                    (week_start,),
+                ).fetchone()
+                if not challenge:
+                    self.send_json(404, {"ok": False, "error": "Weekly Challenge not found."})
+                    return
+                if datetime.now(timezone.utc).date().isoformat() < challenge["week_end"]:
+                    self.send_json(409, {"ok": False, "error": "Results cannot be announced before the challenge closes."})
+                    return
+                db.execute(
+                    """
+                    UPDATE weekly_challenges
+                    SET status='finalized', results_announced_at=?
+                    WHERE week_start=?
+                    """,
+                    (now_iso(), week_start),
+                )
+                record_admin_audit(
+                    db, admin_id, "weekly_challenge.results_announced",
+                    "weekly_challenge", week_start,
+                )
+            self.send_json(200, {"ok": True, "week_start": week_start, "status": "finalized"})
             return
 
         if path == "/api/weekly-challenge/submit":
