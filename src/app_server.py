@@ -1363,7 +1363,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             rating_range_values = params.get("rating_range", [])[:10]
             rating_ranges = []
             try:
-                limit = min(max(int(params.get("limit", ["10"])[0]), 1), 10)
+                limit = min(max(int(params.get("limit", ["24"])[0]), 1), 50)
                 offset = min(max(int(params.get("offset", ["0"])[0]), 0), 1000000)
             except ValueError:
                 self.send_json(400, {"ok": False, "error": "Invalid pagination values."})
