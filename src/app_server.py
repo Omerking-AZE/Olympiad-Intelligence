@@ -924,7 +924,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 if user_id:
                     submission = db.execute(
                         """
-                        SELECT id, solution_text, score, verification_status, leaderboard_opt_in,
+                        SELECT id, solution_text, images_json, score, verification_status, leaderboard_opt_in,
                                submitted_at, assessed_at
                         FROM weekly_submissions WHERE week_start=? AND user_id=?
                         """,
@@ -950,7 +950,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "difficulty_score": challenge["difficulty_score"],
                         "source_booklet": challenge["source_booklet"] or challenge["booklet_source"],
                     },
-                    "submission": dict(submission) if submission else None,
+                    "submission": ({**dict(submission), "images": json.loads(submission["images_json"] or "[]")} if submission else None),
                     "leaderboard": leaderboard,
                     "leaderboard_count": len(leaderboard),
                     "leaderboard_opt_in": bool(submission["leaderboard_opt_in"]) if submission else False,
