@@ -868,7 +868,7 @@ function WeeklyChallengeCard() {
       <div className="oi-weekly-countdown"><small>{t("WEEK ENDS IN")}</small><strong>{remaining || "--"}</strong><span>UTC</span></div>
     </div>
     {loading ? <p>{t("Loading Weekly Challenge…")}</p> : error && !challenge ? <p className="oi-daily-error">{t(error)}</p> :
-      challenge?.problem ? <>
+      challenge?.problem ? <div className="oi-weekly-content">
         <div className="oi-daily-meta">{challenge.problem.competition || t("Olympiad mathematics")} · {challenge.problem.domain}</div>
         <h3>{challenge.problem.title}</h3>
         <div className="oi-daily-statement"><ProblemText text={challenge.problem.problem_text} /></div>
