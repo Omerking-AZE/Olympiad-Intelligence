@@ -17,7 +17,7 @@ import re
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape as html_escape
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -124,6 +124,71 @@ def normalize_visitor_coordinates(latitude, longitude):
     if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
         raise ValueError("Coordinates are outside valid geographic ranges.")
     return round(float(latitude), 1), round(float(longitude), 1)
+
+
+def utc_date_string():
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def ensure_daily_problem(db, utc_date):
+    """Persist one deterministic, shared problem for each UTC date."""
+    existing = db.execute(
+        "SELECT problem_id FROM daily_problems WHERE utc_date=?",
+        (utc_date,),
+    ).fetchone()
+    if existing:
+        return existing["problem_id"]
+
+    count = int(db.execute("SELECT COUNT(*) FROM problems").fetchone()[0])
+    if count < 1:
+        return None
+    offset = int(hashlib.sha256(utc_date.encode("ascii")).hexdigest()[:16], 16) % count
+    chosen = db.execute(
+        "SELECT problem_id FROM problems ORDER BY problem_id LIMIT 1 OFFSET ?",
+        (offset,),
+    ).fetchone()
+    if not chosen:
+        return None
+    db.execute(
+        """
+        INSERT OR IGNORE INTO daily_problems(utc_date, problem_id, created_at)
+        VALUES (?, ?, ?)
+        """,
+        (utc_date, chosen["problem_id"], now_iso()),
+    )
+    row = db.execute(
+        "SELECT problem_id FROM daily_problems WHERE utc_date=?",
+        (utc_date,),
+    ).fetchone()
+    return row["problem_id"] if row else None
+
+
+def daily_streak_payload(db, user_id, today):
+    rows = db.execute(
+        """
+        SELECT utc_date FROM daily_participation
+        WHERE user_id=? AND status IN ('solved', 'attempted')
+        ORDER BY utc_date DESC
+        """,
+        (user_id,),
+    ).fetchall()
+    dates = {row["utc_date"] for row in rows}
+    current = datetime.strptime(today, "%Y-%m-%d").date()
+    if current.isoformat() not in dates:
+        current = current.fromordinal(current.toordinal() - 1)
+    streak = 0
+    while current.isoformat() in dates:
+        streak += 1
+        current = current.fromordinal(current.toordinal() - 1)
+    longest = 0
+    run = 0
+    previous = None
+    for value in sorted(dates):
+        day = datetime.strptime(value, "%Y-%m-%d").date()
+        run = run + 1 if previous and (day - previous).days == 1 else 1
+        longest = max(longest, run)
+        previous = day
+    return {"current": streak, "longest": longest, "participation_days": len(dates)}
 
 
 def now_iso():
@@ -748,6 +813,56 @@ class PlatformHandler(BaseHTTPRequestHandler):
             with connect() as db:
                 count = db.execute("SELECT COUNT(*) FROM problems").fetchone()[0]
             self.send_json(200, {"ok": True, "problems": count, "database": str(DB_PATH.name)})
+            return
+
+        if path == "/api/daily-problem":
+            today = utc_date_string()
+            user_id = self.user_id()
+            with connect() as db:
+                problem_id = ensure_daily_problem(db, today)
+                if not problem_id:
+                    self.send_json(503, {"ok": False, "error": "Daily Problem is not available yet."})
+                    return
+                problem_row = db.execute(
+                    "SELECT * FROM problems WHERE problem_id=?",
+                    (problem_id,),
+                ).fetchone()
+                participation = None
+                streak = {"current": 0, "longest": 0, "participation_days": 0}
+                if user_id:
+                    row = db.execute(
+                        "SELECT status FROM daily_participation WHERE user_id=? AND utc_date=?",
+                        (user_id, today),
+                    ).fetchone()
+                    participation = row["status"] if row else None
+                    streak = daily_streak_payload(db, user_id, today)
+                previous_date = (datetime.strptime(today, "%Y-%m-%d").date()
+                                 - timedelta(days=1)).isoformat()
+                previous = db.execute(
+                    """
+                    SELECT official_solution_text, solution_verified_at
+                    FROM daily_problems WHERE utc_date=?
+                    """,
+                    (previous_date,),
+                ).fetchone()
+                previous_solution = None
+                if previous and previous["official_solution_text"] and previous["solution_verified_at"]:
+                    previous_solution = {
+                        "date": previous_date,
+                        "text": previous["official_solution_text"],
+                        "verified_at": previous["solution_verified_at"],
+                    }
+                self.send_json(200, {
+                    "ok": True,
+                    "utc_date": today,
+                    "next_reset_at": (datetime.now(timezone.utc).replace(
+                        hour=0, minute=0, second=0, microsecond=0
+                    ) + timedelta(days=1)).isoformat(),
+                    "problem": safe_problem(problem_row, user_id, db) if problem_row else None,
+                    "participation": participation,
+                    "streak": streak,
+                    "previous_official_solution": previous_solution,
+                })
             return
 
         if path.startswith("/api/images/"):
@@ -1501,6 +1616,38 @@ class PlatformHandler(BaseHTTPRequestHandler):
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/daily-problem/participation":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            status = str(payload.get("status", "")).strip().lower()
+            if status not in {"solved", "attempted", "skipped"}:
+                self.send_json(400, {"ok": False, "error": "Choose Solved, Attempted, or Skipped."})
+                return
+            today = utc_date_string()
+            with connect() as db:
+                problem_id = ensure_daily_problem(db, today)
+                if not problem_id:
+                    self.send_json(503, {"ok": False, "error": "Daily Problem is not available yet."})
+                    return
+                db.execute(
+                    """
+                    INSERT INTO daily_participation(user_id, utc_date, status, created_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(user_id, utc_date) DO UPDATE SET
+                        status=excluded.status
+                    """,
+                    (user_id, today, status, now_iso()),
+                )
+                record_activity(db, user_id, "daily_problem.participation", {
+                    "date": today, "status": status,
+                })
+                streak = daily_streak_payload(db, user_id, today)
+            self.send_json(200, {
+                "ok": True, "utc_date": today, "status": status, "streak": streak,
+            })
             return
 
         if path == "/api/profile/update":
