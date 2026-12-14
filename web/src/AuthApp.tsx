@@ -802,6 +802,45 @@ function ProblemDialog({ problem, onClose, onRecorded }: {
   </div>;
 }
 
+const COMPETITION_SEARCH_NAMES: Record<string, { fullName: string; aliases?: string[] }> = {
+  "IMO": { fullName: "International Mathematical Olympiad", aliases: ["International Math Olympiad"] },
+  "IMO TST": { fullName: "International Mathematical Olympiad Team Selection Test", aliases: ["IMO Team Selection Test"] },
+  "HMMT": { fullName: "Harvard-MIT Mathematics Tournament" },
+  "USAJMO": { fullName: "United States of America Junior Mathematical Olympiad" },
+  "USAMO": { fullName: "United States of America Mathematical Olympiad" },
+  "AMC 8": { fullName: "American Mathematics Competition 8", aliases: ["American Mathematics Competitions 8"] },
+  "AMC 10": { fullName: "American Mathematics Competition 10", aliases: ["American Mathematics Competitions 10"] },
+  "AMC 12": { fullName: "American Mathematics Competition 12", aliases: ["American Mathematics Competitions 12"] },
+  "AIME": { fullName: "American Invitational Mathematics Examination" },
+  "JBMO": { fullName: "Junior Balkan Mathematical Olympiad" },
+  "EGMO": { fullName: "European Girls' Mathematical Olympiad" },
+  "APMO": { fullName: "Asia Pacific Mathematical Olympiad" },
+  "RMM": { fullName: "Romanian Master of Mathematics" },
+  "PUMaC": { fullName: "Princeton University Mathematics Competition" },
+  "ARML": { fullName: "American Regions Mathematics League" },
+  "Putnam": { fullName: "William Lowell Putnam Mathematical Competition" },
+  "Balkan MO": { fullName: "Balkan Mathematical Olympiad" },
+};
+
+function normalizeCompetitionSearch(value: string) {
+  return value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+}
+
+function competitionMatchesSearch(competition: string, query: string) {
+  const details = COMPETITION_SEARCH_NAMES[competition];
+  const candidates = [
+    competition,
+    details?.fullName || "",
+    ...(details?.aliases || []),
+  ];
+  return candidates.some((candidate) => normalizeCompetitionSearch(candidate).startsWith(query));
+}
+
+function competitionDisplayName(competition: string) {
+  const fullName = COMPETITION_SEARCH_NAMES[competition]?.fullName;
+  return fullName ? `${fullName} (${competition})` : competition;
+}
+
 function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentIntelligence)=>void }) {
   const { t } = useLanguage();
   const [items,setItems]=useState<Problem[]>([]);
@@ -810,6 +849,8 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   const [ratingRanges,setRatingRanges]=useState<string[]>([]);
   const [competitions,setCompetitions]=useState<string[]>([]);
   const [availableCompetitions,setAvailableCompetitions]=useState<string[]>([]);
+  const [competitionSearchOpen,setCompetitionSearchOpen]=useState(false);
+  const [competitionSearch,setCompetitionSearch]=useState("");
   const [pageIndex,setPageIndex]=useState(0);
   const [total,setTotal]=useState(0);
   const [selected,setSelected]=useState<Problem|null>(null);
@@ -865,6 +906,11 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   }
   const pageCount=Math.max(1,Math.ceil(total/pageSize));
   const activeFilterCount=ratingRanges.length+competitions.length+(domain?1:0);
+  const normalizedCompetitionQuery=normalizeCompetitionSearch(competitionSearch);
+  const filteredCompetitions=normalizedCompetitionQuery.length>=2
+    ?availableCompetitions.filter(competition=>competitionMatchesSearch(competition,normalizedCompetitionQuery))
+    :[];
+  const hasSearchFilters=Boolean(query.trim()||domain||ratingRanges.length||competitions.length);
 
   return <section className="oi-practice-page">
     <div className="oi-section-heading">
@@ -891,20 +937,44 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
         </div>
       </div>
       <div className="oi-bank-filter-group">
-        <span className="oi-bank-filter-label">{t("Olympiad / competition")}</span>
-        {availableCompetitions.length===0?<span className="oi-bank-filter-hint">{t("Competition filters will appear when available.")}</span>:
-          <div className="oi-bank-filter-options oi-contest-options">
-            {availableCompetitions.map(competition=><label key={competition} className={"oi-filter-chip"+(competitions.includes(competition)?" is-active":"")}>
-              <input type="checkbox" checked={competitions.includes(competition)} onChange={()=>toggleValue(competition,competitions,setCompetitions)}/>
-              <span>{competition}</span>
-            </label>)}
+        <div className="oi-bank-competition-heading">
+          <span className="oi-bank-filter-label">{t("Olympiad / competition")}</span>
+          {availableCompetitions.length>0&&<button
+            type="button"
+            className="oi-bank-competition-search-toggle"
+            aria-label={t("Search competitions")}
+            aria-expanded={competitionSearchOpen}
+            onClick={()=>{setCompetitionSearchOpen(open=>!open);setCompetitionSearch("");}}
+          ><span className="oi-search-icon" aria-hidden="true"/></button>}
+        </div>
+        {availableCompetitions.length===0
+          ?<span className="oi-bank-filter-hint">{t("Competition filters will appear when available.")}</span>
+          :competitionSearchOpen&&<div className="oi-bank-competition-search">
+            <input
+              type="search"
+              value={competitionSearch}
+              onChange={event=>setCompetitionSearch(event.target.value)}
+              placeholder={t("Search by full name or abbreviation…")}
+              aria-label={t("Search competitions")}
+              autoComplete="off"
+            />
+            {normalizedCompetitionQuery.length<2
+              ?<span className="oi-bank-filter-hint">{t("Type at least 2 characters.")}</span>
+              :filteredCompetitions.length===0
+                ?<span className="oi-bank-filter-hint">{t("No competitions found.")}</span>
+                :<div className="oi-bank-filter-options oi-contest-options">
+                  {filteredCompetitions.map(competition=><label key={competition} className={"oi-filter-chip"+(competitions.includes(competition)?" is-active":"")}>
+                    <input type="checkbox" checked={competitions.includes(competition)} onChange={()=>toggleValue(competition,competitions,setCompetitions)}/>
+                    <span>{competitionDisplayName(competition)}</span>
+                  </label>)}
+                </div>}
           </div>}
       </div>
       <p className="oi-bank-filter-hint">{t("Selected difficulty ranges and competitions are combined. Multiple choices within each group are included.")}</p>
     </div>
 
     {error&&<div className="oi-inline-error">{t(error)}</div>}
-    {!loading&&items.length===0&&<div className="oi-empty-bank"><span>∑</span><strong>{total===0?t("No unseen problems match yet."):t("No problems found.")}</strong><p>{t("Try another search or remove a filter. Your recorded problems remain in your profile history.")}</p></div>}
+    {!loading&&items.length===0&&<div className="oi-empty-bank"><span>∑</span><strong>{total===0&&hasSearchFilters?t("No questions match these filters."):total===0?t("No unseen problems match yet."):t("No problems found.")}</strong><p>{t("Try another search or remove a filter. Your recorded problems remain in your profile history.")}</p></div>}
     <div className="oi-bank-grid">{items.map((problem,index)=><article key={problem.problem_id} className="oi-bank-card">
       <div className="oi-bank-card-top"><span>{t(problem.domain)}</span><b>{Math.round(problem.difficulty_score)}</b></div>
       <div className="oi-bank-index">{t("PROBLEM")} {String(pageIndex*pageSize+index+1).padStart(3,"0")}</div>
