@@ -953,7 +953,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
     return () => {
       active = false;
     };
-  }, [initialSession?.id]);
+  }, [initialSession]);
   async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("overview");onExit?.();}
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
   const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name,t]);
