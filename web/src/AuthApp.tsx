@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
@@ -738,6 +738,15 @@ function DailyProblemCard() {
   </section>;
 }
 
+function readWeeklyImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("The image could not be read."));
+    reader.onerror = () => reject(new Error("The image could not be read."));
+    reader.readAsDataURL(file);
+  });
+}
+
 type WeeklyChallengePayload = {
   ok: boolean;
   week_start: string;
@@ -746,7 +755,7 @@ type WeeklyChallengePayload = {
   status: "open" | "closed" | "finalized";
   problem: Problem | null;
   submission: {
-    id: number; solution_text: string; score: number | null;
+    id: number; solution_text: string; images: string[]; score: number | null;
     verification_status: "pending" | "verified" | "rejected";
     leaderboard_opt_in: number; submitted_at: string;
   } | null;
@@ -759,6 +768,7 @@ function WeeklyChallengeCard() {
   const { t } = useLanguage();
   const [challenge, setChallenge] = useState<WeeklyChallengePayload | null>(null);
   const [solution, setSolution] = useState("");
+  const [images, setImages] = useState<string[]>([]);
   const [optIn, setOptIn] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -770,6 +780,7 @@ function WeeklyChallengeCard() {
       const result = await api<WeeklyChallengePayload>("/api/weekly-challenge");
       setChallenge(result);
       setSolution(result.submission?.solution_text || "");
+      setImages(result.submission?.images || []);
       setOptIn(Boolean(result.submission?.leaderboard_opt_in));
       setError("");
     } catch (reason) {
@@ -786,6 +797,7 @@ function WeeklyChallengeCard() {
         if (!active) return;
         setChallenge(result);
         setSolution(result.submission?.solution_text || "");
+        setImages(result.submission?.images || []);
         setOptIn(Boolean(result.submission?.leaderboard_opt_in));
       })
       .catch((reason) => {
@@ -811,6 +823,26 @@ function WeeklyChallengeCard() {
     return () => window.clearInterval(timer);
   }, [challenge?.next_reset_at, refresh]);
 
+  async function selectImages(event: ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (selected.length + images.length > 3) {
+      setError("Upload no more than three solution images.");
+      return;
+    }
+    if (selected.some((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 1024 * 1024)) {
+      setError("Use PNG, JPEG, or WebP images up to 1 MB each.");
+      return;
+    }
+    try {
+      const encoded = await Promise.all(selected.map(readWeeklyImage));
+      setImages((current) => [...current, ...encoded].slice(0, 3));
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "A solution image could not be read.");
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving || !solution.trim()) return;
@@ -819,7 +851,7 @@ function WeeklyChallengeCard() {
     try {
       await api("/api/weekly-challenge/submit", {
         method: "POST",
-        body: JSON.stringify({ solution_text: solution, leaderboard_opt_in: optIn }),
+        body: JSON.stringify({ solution_text: solution, images, leaderboard_opt_in: optIn }),
       });
       await refresh();
     } catch (reason) {
@@ -848,6 +880,12 @@ function WeeklyChallengeCard() {
           <textarea id="oi-weekly-solution" value={solution} onChange={(event) => setSolution(event.target.value)}
             maxLength={30000} rows={7} required placeholder={t("Write your proof or solution here. LaTeX is supported.")} />
           {solution.trim() && <div className="oi-weekly-preview"><small>{t("SOLUTION PREVIEW")}</small><ProblemText text={solution} /></div>}
+          <label className="oi-weekly-upload">{t("Attach handwritten solution images")} <small>{t("Up to 3 PNG, JPEG, or WebP files; 1 MB each. Private to you and reviewers.")}</small>
+            <input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={images.length >= 3 || saving} onChange={(event) => void selectImages(event)} />
+          </label>
+          {images.length > 0 && <div className="oi-weekly-upload-previews">{images.map((src, index) =>
+            <div key={index}><img src={src} alt={t("Your solution image") + " " + (index + 1)} /><button type="button" onClick={() => setImages((current) => current.filter((_, i) => i !== index))}>{t("Remove")}</button></div>
+          )}</div>}
           <label className="oi-weekly-optin"><input type="checkbox" checked={optIn} onChange={(event) => setOptIn(event.target.checked)} />
             <span>{t("Show my display name and verified score on the public leaderboard")}</span></label>
           <button type="submit" className="oi-primary-cta" disabled={saving || !solution.trim()}>{saving ? t("Submitting…") : t("Submit solution")}</button>
