@@ -124,6 +124,8 @@ def competition_family(competition, country="", source_booklet="", booklet_sourc
         return "imo_team_selection"
     if re.search(r"\btstst\b", text):
         return "imo_shortlist"
+    if re.search(r"\bimo\b.*\btst\b", text):
+        return "imo_team_selection"
     if re.search(r"\bimo\b", text) and "shortlist" in text:
         return "imo_shortlist"
     if has_selection:
@@ -171,6 +173,14 @@ def competition_family(competition, country="", source_booklet="", booklet_sourc
         return "saudi_competition"
     if "kangaroo" in text:
         return "kangaroo"
+    if "amc 12" in text or "amc12" in text:
+        return "amc12"
+    if "amc 10" in text or "amc10" in text:
+        return "amc10"
+    if "amc 8" in text or "amc8" in text:
+        return "amc8"
+    if "aime" in text or "american invitational mathematics examination" in text:
+        return "aime"
     if "national" in text and "olympiad" in text:
         return "national_olympiad"
     if "olympiad" in text:
