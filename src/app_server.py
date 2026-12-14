@@ -36,7 +36,7 @@ ACCOUNT_LINK_TOKEN_SECONDS = 10 * 60
 MAX_BODY_BYTES = 64 * 1024
 MAX_PROFILE_BODY_BYTES = 512 * 1024
 MAX_PROFILE_AVATAR_BYTES = 256 * 1024
-MAX_WEEKLY_BODY_BYTES = 128 * 1024
+MAX_WEEKLY_BODY_BYTES = 5 * 1024 * 1024
 SECRET = ensure_session_secret()
 ALLOWED_ORIGINS = {
     item.strip().rstrip("/")
@@ -1846,6 +1846,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     """,
                     (now_iso(), week_start),
                 )
+                db.execute(
+                    "UPDATE weekly_submissions SET images_json='[]' WHERE week_start=?",
+                    (week_start,),
+                )
                 record_admin_audit(
                     db, admin_id, "weekly_challenge.results_announced",
                     "weekly_challenge", week_start,
@@ -1861,6 +1865,26 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if not isinstance(solution, str) or len(solution.strip()) < 1 or len(solution) > 30000:
                 self.send_json(400, {"ok": False, "error": "Write a solution between 1 and 30,000 characters."})
                 return
+            images = payload.get("images", [])
+            if not isinstance(images, list) or len(images) > 3:
+                self.send_json(400, {"ok": False, "error": "Upload no more than three solution images."})
+                return
+            for image_data in images:
+                if not isinstance(image_data, str) or len(image_data) > 1400000:
+                    self.send_json(400, {"ok": False, "error": "Each solution image must be 1 MB or smaller."})
+                    return
+                image_match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", image_data)
+                if not image_match:
+                    self.send_json(400, {"ok": False, "error": "Use PNG, JPEG, or WebP solution images."})
+                    return
+                try:
+                    image_bytes = base64.b64decode(image_match.group(2), validate=True)
+                except (ValueError, base64.binascii.Error):
+                    self.send_json(400, {"ok": False, "error": "A solution image could not be read."})
+                    return
+                if len(image_bytes) > 1024 * 1024:
+                    self.send_json(400, {"ok": False, "error": "Each solution image must be 1 MB or smaller."})
+                    return
             opt_in = payload.get("leaderboard_opt_in", False)
             if not isinstance(opt_in, bool):
                 self.send_json(400, {"ok": False, "error": "Invalid leaderboard preference."})
@@ -1878,16 +1902,17 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 db.execute(
                     """
                     INSERT INTO weekly_submissions(
-                        week_start, user_id, solution_text, leaderboard_opt_in, submitted_at
-                    ) VALUES (?, ?, ?, ?, ?)
+                        week_start, user_id, solution_text, images_json, leaderboard_opt_in, submitted_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
                     ON CONFLICT(week_start, user_id) DO UPDATE SET
                         solution_text=excluded.solution_text,
+                        images_json=excluded.images_json,
                         leaderboard_opt_in=excluded.leaderboard_opt_in,
                         submitted_at=excluded.submitted_at,
                         score=NULL, verification_status='pending',
                         assessed_at=NULL, assessed_by=NULL
                     """,
-                    (week_start, user_id, solution.strip(), int(opt_in), now_iso()),
+                    (week_start, user_id, solution.strip(), json.dumps(images), int(opt_in), now_iso()),
                 )
                 record_activity(db, user_id, "weekly_challenge.submitted", {
                     "week_start": week_start,
