@@ -42,8 +42,6 @@ class TestWeeklyChallenge(unittest.TestCase):
                 leaderboard_opt_in INTEGER NOT NULL
             );
             INSERT INTO problems(problem_id) VALUES ('P1'), ('P2'), ('P3');
-            INSERT INTO weekly_challenges(week_start, week_end, problem_id, status, created_at)
-                VALUES ('2026-12-14', '2026-12-21', 'P1', 'finalized', 'now');
             INSERT INTO users(id, display_name, email) VALUES
                 (1, 'Alpha', 'alpha@example.com'),
                 (2, 'Beta', 'beta@example.com'),
@@ -80,11 +78,17 @@ class TestWeeklyChallenge(unittest.TestCase):
 
     def test_leaderboard_is_hidden_until_results_are_finalized(self):
         self.db.execute(
+            "INSERT INTO weekly_challenges(week_start, week_end, problem_id, status, created_at) VALUES ('2026-12-14', '2026-12-21', 'P1', 'closed', 'now')"
+        )
+        self.db.execute(
             "UPDATE weekly_challenges SET status='closed' WHERE week_start='2026-12-14'"
         )
         self.assertEqual(weekly_leaderboard(self.db, "2026-12-14"), [])
 
     def test_leaderboard_only_shows_opted_in_verified_entries_and_competition_ranks(self):
+        self.db.execute(
+            "INSERT INTO weekly_challenges(week_start, week_end, problem_id, status, created_at) VALUES ('2026-12-14', '2026-12-21', 'P1', 'finalized', 'now')"
+        )
         self.db.executemany(
             """
             INSERT INTO weekly_submissions(
