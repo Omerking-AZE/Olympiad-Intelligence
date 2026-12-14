@@ -36,6 +36,7 @@ ACCOUNT_LINK_TOKEN_SECONDS = 10 * 60
 MAX_BODY_BYTES = 64 * 1024
 MAX_PROFILE_BODY_BYTES = 512 * 1024
 MAX_PROFILE_AVATAR_BYTES = 256 * 1024
+MAX_WEEKLY_BODY_BYTES = 128 * 1024
 SECRET = ensure_session_secret()
 ALLOWED_ORIGINS = {
     item.strip().rstrip("/")
@@ -213,6 +214,12 @@ def ensure_weekly_challenge(db, week_start, week_end):
 
 
 def weekly_leaderboard(db, week_start):
+    published = db.execute(
+        "SELECT status FROM weekly_challenges WHERE week_start=?",
+        (week_start,),
+    ).fetchone()
+    if not published or published["status"] != "finalized":
+        return []
     rows = db.execute(
         """
         SELECT u.display_name, s.score, s.verification_status
@@ -1747,7 +1754,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_BODY_BYTES
+            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path == "/api/weekly-challenge/submit" else MAX_BODY_BYTES
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
@@ -1820,6 +1827,16 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     return
                 if datetime.now(timezone.utc).date().isoformat() < challenge["week_end"]:
                     self.send_json(409, {"ok": False, "error": "Results cannot be announced before the challenge closes."})
+                    return
+                pending = db.execute(
+                    """
+                    SELECT COUNT(*) AS total FROM weekly_submissions
+                    WHERE week_start=? AND verification_status='pending'
+                    """,
+                    (week_start,),
+                ).fetchone()["total"]
+                if pending:
+                    self.send_json(409, {"ok": False, "error": "Assess all submitted solutions before announcing results."})
                     return
                 db.execute(
                     """
