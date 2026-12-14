@@ -655,6 +655,59 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
   },
 };
 
+const problemBankTranslations: Partial<Record<LanguageCode, Dictionary>> = {
+  es: {
+    "No questions match these filters.": "No hay problemas que coincidan con estos filtros.",
+    "Search competitions": "Buscar competiciones",
+    "Search by full name or abbreviation…": "Buscar por nombre completo o sigla…",
+    "Type at least 2 characters.": "Escribe al menos 2 caracteres.",
+    "No competitions found.": "No se encontraron competiciones.",
+  },
+  tr: {
+    "No questions match these filters.": "Bu filtrelerle eşleşen soru bulunamadı.",
+    "Search competitions": "Olimpiyatları ara",
+    "Search by full name or abbreviation…": "Tam ada veya kısaltmaya göre ara…",
+    "Type at least 2 characters.": "Aramak için en az 2 karakter gir.",
+    "No competitions found.": "Olimpiyat bulunamadı.",
+  },
+  az: {
+    "No questions match these filters.": "Bu filtrlərə uyğun məsələ tapılmadı.",
+    "Search competitions": "Olimpiadaları axtar",
+    "Search by full name or abbreviation…": "Tam ada və ya qısaltmaya görə axtar…",
+    "Type at least 2 characters.": "Axtarış üçün ən azı 2 hərf daxil et.",
+    "No competitions found.": "Olimpiada tapılmadı.",
+  },
+  zh: {
+    "No questions match these filters.": "没有符合这些筛选条件的题目。",
+    "Search competitions": "搜索竞赛",
+    "Search by full name or abbreviation…": "按全名或缩写搜索…",
+    "Type at least 2 characters.": "请输入至少 2 个字符。",
+    "No competitions found.": "未找到竞赛。",
+  },
+  ru: {
+    "No questions match these filters.": "Нет задач, соответствующих выбранным фильтрам.",
+    "Search competitions": "Поиск олимпиад",
+    "Search by full name or abbreviation…": "Поиск по полному названию или аббревиатуре…",
+    "Type at least 2 characters.": "Введите не менее 2 символов.",
+    "No competitions found.": "Олимпиады не найдены.",
+  },
+  fr: {
+    "No questions match these filters.": "Aucune question ne correspond à ces filtres.",
+    "Search competitions": "Rechercher des compétitions",
+    "Search by full name or abbreviation…": "Rechercher par nom complet ou abréviation…",
+    "Type at least 2 characters.": "Saisissez au moins 2 caractères.",
+    "No competitions found.": "Aucune compétition trouvée.",
+  },
+  de: {
+    "No questions match these filters.": "Keine Aufgaben entsprechen diesen Filtern.",
+    "Search competitions": "Wettbewerbe suchen",
+    "Search by full name or abbreviation…": "Nach vollständigem Namen oder Kürzel suchen…",
+    "Type at least 2 characters.": "Gib mindestens 2 Zeichen ein.",
+    "No competitions found.": "Keine Wettbewerbe gefunden.",
+  },
+};
+
+
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 function languageFromPath(pathname: string): LanguageCode | null {
@@ -755,7 +808,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LanguageContextValue>(() => ({
     language,
     setLanguage,
-    t: (text: string) => translations[language]?.[text] || extraTranslations[language]?.[text] || text,
+    t: (text: string) => translations[language]?.[text] || extraTranslations[language]?.[text] || problemBankTranslations[language]?.[text] || text,
   }), [language]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
