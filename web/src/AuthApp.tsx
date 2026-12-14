@@ -710,6 +710,9 @@ function DailyProblemCard() {
         <div className="oi-daily-meta">{daily.problem.competition || t("Olympiad mathematics")} · {daily.problem.domain} · {Math.round(daily.problem.difficulty_score)}</div>
         <h3>{daily.problem.title}</h3>
         <div className="oi-daily-statement"><ProblemText text={daily.problem.problem_text} /></div>
+        {daily.problem.images?.length > 0 && <div className="oi-daily-images">{daily.problem.images.map((src, index) =>
+          <img key={src} src={src} alt={t("Daily Problem figure") + " " + (index + 1)} loading="lazy" />
+        )}</div>}
         {daily.problem.source_booklet && <small className="oi-daily-source">{daily.problem.source_booklet}</small>}
         <div className="oi-daily-actions">
           {(["solved", "attempted", "skipped"] as const).map((status) => <button
