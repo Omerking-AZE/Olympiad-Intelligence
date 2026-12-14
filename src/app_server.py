@@ -49,6 +49,37 @@ VISITOR_LOCATION_CONSENT_VERSION = "approx-location-v1"
 VISITOR_LOCATION_RETENTION_SECONDS = 30 * 24 * 60 * 60
 
 
+def competition_filter_label(value):
+    """Group contest records into stable, recognizable filter labels."""
+    original = str(value or "").strip()
+    if not original:
+        return ""
+    normalized = re.sub(r"\\s+", " ", original).upper()
+    patterns = (
+        ("IMO TST", r"\\bIMO\\b.*\\b(TST|TEAM SELECTION|SHORTLIST)\\b|\\b(TST|TEAM SELECTION|SHORTLIST)\\b.*\\bIMO\\b"),
+        ("HMMT", r"\\bHMMT\\b"),
+        ("USAJMO", r"\\bUSAJMO\\b"),
+        ("USAMO", r"\\bUSAMO\\b"),
+        ("AMC 8", r"\\bAMC\\s*8\\b"),
+        ("AMC 10", r"\\bAMC\\s*10\\b"),
+        ("AMC 12", r"\\bAMC\\s*12\\b"),
+        ("AIME", r"\\bAIME\\b"),
+        ("JBMO", r"\\bJBMO\\b|JUNIOR BALKAN MATHEMATICAL"),
+        ("EGMO", r"\\bEGMO\\b|EUROPEAN GIRLS"),
+        ("APMO", r"\\bAPMO\\b|ASIA PACIFIC MATHEMATICAL"),
+        ("RMM", r"\\bRMM\\b|ROMANIAN MASTER OF MATHEMATICS"),
+        ("PUMaC", r"\\bPUMAC\\b"),
+        ("ARML", r"\\bARML\\b"),
+        ("Putnam", r"\\bPUTNAM\\b"),
+        ("Balkan MO", r"\\bBALKAN\\b"),
+        ("IMO", r"\\bIMO\\b|INTERNATIONAL MATHEMATICAL OLYMPIAD"),
+    )
+    for label, pattern in patterns:
+        if re.search(pattern, normalized):
+            return label
+    return original
+
+
 def admin_email_allowlist():
     """Return the explicitly configured admin account email addresses."""
     return {
@@ -1324,12 +1355,32 @@ class PlatformHandler(BaseHTTPRequestHandler):
             query = (params.get("search", [""])[0] or "").strip()[:160]
             domain = (params.get("domain", [""])[0] or "").strip()[:80]
             language = (params.get("language", [""])[0] or "").strip()[:40]
+            selected_competitions = [
+                str(value).strip()[:100]
+                for value in params.get("competition", [])
+                if str(value).strip()
+            ][:30]
+            rating_range_values = params.get("rating_range", [])[:10]
+            rating_ranges = []
             try:
-                limit = min(max(int(params.get("limit", ["24"])[0]), 1), 50)
+                limit = min(max(int(params.get("limit", ["10"])[0]), 1), 10)
                 offset = min(max(int(params.get("offset", ["0"])[0]), 0), 1000000)
             except ValueError:
                 self.send_json(400, {"ok": False, "error": "Invalid pagination values."})
                 return
+
+            for raw_range in rating_range_values:
+                match = re.fullmatch(r"(\\d{1,3})-(\\d{1,3})", str(raw_range).strip())
+                if not match:
+                    self.send_json(400, {"ok": False, "error": "Invalid difficulty range."})
+                    return
+                lower, upper = int(match.group(1)), int(match.group(2))
+                if lower not in range(0, 100, 10) or upper != lower + 10:
+                    self.send_json(400, {"ok": False, "error": "Invalid difficulty range."})
+                    return
+                rating_ranges.append((lower, upper))
+            rating_ranges = sorted(set(rating_ranges))
+
             unseen = params.get("unseen", ["1"])[0] != "0"
             clauses = []
             values = []
@@ -1346,13 +1397,50 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if language:
                 clauses.append("language LIKE ?")
                 values.append(f"%{language}%")
+            if rating_ranges:
+                range_clauses = []
+                for lower, upper in rating_ranges:
+                    upper_operator = "<=" if upper == 100 else "<"
+                    range_clauses.append(
+                        f"(difficulty_score >= ? AND difficulty_score {upper_operator} ?)"
+                    )
+                    values.extend([lower, upper])
+                clauses.append("(" + " OR ".join(range_clauses) + ")")
             if unseen:
                 clauses.append(
                     "NOT EXISTS (SELECT 1 FROM attempts a WHERE a.user_id=? AND a.problem_id=problems.problem_id)"
                 )
                 values.append(user_id)
-            where = " WHERE " + " AND ".join(clauses) if clauses else ""
+
             with connect() as db:
+                # Map human-friendly contest families (IMO, HMMT, AIME, etc.)
+                # back to the exact source labels stored in the problem bank.
+                competition_map = {}
+                competition_rows = db.execute(
+                    "SELECT DISTINCT competition FROM problems "
+                    "WHERE competition IS NOT NULL AND TRIM(competition) != '' "
+                    "ORDER BY competition COLLATE NOCASE"
+                ).fetchall()
+                for competition_row in competition_rows:
+                    raw_competition = str(competition_row["competition"]).strip()
+                    label = competition_filter_label(raw_competition)
+                    if label:
+                        competition_map.setdefault(label, []).append(raw_competition)
+
+                if selected_competitions:
+                    matching_values = sorted({
+                        raw_value
+                        for label in selected_competitions
+                        for raw_value in competition_map.get(label, [])
+                    })
+                    if matching_values:
+                        placeholders = ",".join("?" for _ in matching_values)
+                        clauses.append(f"competition IN ({placeholders})")
+                        values.extend(matching_values)
+                    else:
+                        clauses.append("1 = 0")
+
+                where = " WHERE " + " AND ".join(clauses) if clauses else ""
                 total = db.execute("SELECT COUNT(*) FROM problems" + where, values).fetchone()[0]
                 rows = db.execute(
                     """
@@ -1382,7 +1470,15 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     safe_problem(row, user_id, db, last_results.get(row["problem_id"]))
                     for row in rows
                 ]
-            self.send_json(200, {"problems": results, "total": total, "limit": limit, "offset": offset, "unseen": unseen})
+
+            self.send_json(200, {
+                "problems": results,
+                "total": total,
+                "limit": limit,
+                "offset": offset,
+                "unseen": unseen,
+                "competitions": sorted(competition_map, key=str.casefold),
+            })
             return
 
         self.send_json(404, {"ok": False, "error": "Not found"})
