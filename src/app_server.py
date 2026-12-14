@@ -17,7 +17,7 @@ import re
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape as html_escape
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -837,7 +837,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     participation = row["status"] if row else None
                     streak = daily_streak_payload(db, user_id, today)
                 previous_date = (datetime.strptime(today, "%Y-%m-%d").date()
-                                 - __import__("datetime").timedelta(days=1)).isoformat()
+                                 - timedelta(days=1)).isoformat()
                 previous = db.execute(
                     """
                     SELECT official_solution_text, solution_verified_at
