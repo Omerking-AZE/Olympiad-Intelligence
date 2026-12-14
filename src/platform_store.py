@@ -267,6 +267,25 @@ def init_db():
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS daily_problems (
+                utc_date TEXT PRIMARY KEY,
+                problem_id TEXT NOT NULL REFERENCES problems(problem_id) ON DELETE RESTRICT,
+                official_solution_text TEXT,
+                solution_verified_at TEXT,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS daily_participation (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                utc_date TEXT NOT NULL REFERENCES daily_problems(utc_date) ON DELETE CASCADE,
+                status TEXT NOT NULL CHECK (status IN ('solved', 'attempted', 'skipped')),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, utc_date)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_daily_participation_user_date
+                ON daily_participation(user_id, utc_date);
+
             CREATE TABLE IF NOT EXISTS admin_audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
