@@ -290,10 +290,6 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
               <span aria-hidden="true">↗</span>
               <span><small>{t("FEEDBACK & IDEAS")}</small><strong>{t("Suggest a feature or report a bug")}</strong></span>
             </a>
-            <a href="mailto:olympiad.intelligence@gmail.com?subject=Olympiad%20Intelligence%20feedback">
-              <span aria-hidden="true">✉</span>
-              <span><small>{t("DIRECT FEEDBACK")}</small><strong>olympiad.intelligence@gmail.com</strong></span>
-            </a>
             <a href="mailto:olympiad.intelligence@gmail.com">
               <span aria-hidden="true">✉</span>
               <span><small>{t("EMAIL")}</small><strong>olympiad.intelligence@gmail.com</strong></span>
