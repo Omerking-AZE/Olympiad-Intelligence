@@ -36,6 +36,7 @@ ACCOUNT_LINK_TOKEN_SECONDS = 10 * 60
 MAX_BODY_BYTES = 64 * 1024
 MAX_PROFILE_BODY_BYTES = 512 * 1024
 MAX_PROFILE_AVATAR_BYTES = 256 * 1024
+MAX_WEEKLY_BODY_BYTES = 5 * 1024 * 1024
 SECRET = ensure_session_secret()
 ALLOWED_ORIGINS = {
     item.strip().rstrip("/")
@@ -161,6 +162,90 @@ def ensure_daily_problem(db, utc_date):
         (utc_date,),
     ).fetchone()
     return row["problem_id"] if row else None
+
+
+def weekly_period(now=None):
+    """Return the current Monday 00:00 UTC to next Monday period."""
+    current = now or datetime.now(timezone.utc)
+    current = current.astimezone(timezone.utc)
+    start = (current.date() - timedelta(days=current.weekday()))
+    end = start + timedelta(days=7)
+    return start.isoformat(), end.isoformat()
+
+
+def ensure_weekly_challenge(db, week_start, week_end):
+    existing = db.execute(
+        "SELECT week_start FROM weekly_challenges WHERE week_start=?",
+        (week_start,),
+    ).fetchone()
+    if existing:
+        return existing["week_start"]
+    daily = db.execute(
+        "SELECT problem_id FROM daily_problems WHERE utc_date=?",
+        (week_start,),
+    ).fetchone()
+    if daily:
+        problem_id = daily["problem_id"]
+    else:
+        count = int(db.execute("SELECT COUNT(*) FROM problems").fetchone()[0])
+        if count < 1:
+            return None
+        offset = int(hashlib.sha256(("weekly:" + week_start).encode("ascii")).hexdigest()[:16], 16) % count
+        chosen = db.execute(
+            "SELECT problem_id FROM problems ORDER BY problem_id LIMIT 1 OFFSET ?",
+            (offset,),
+        ).fetchone()
+        if not chosen:
+            return None
+        problem_id = chosen["problem_id"]
+    db.execute(
+        """
+        INSERT OR IGNORE INTO weekly_challenges(week_start, week_end, problem_id, created_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (week_start, week_end, problem_id, now_iso()),
+    )
+    if datetime.now(timezone.utc).date().isoformat() >= week_end:
+        db.execute(
+            "UPDATE weekly_challenges SET status='closed' WHERE week_start=? AND status='open'",
+            (week_start,),
+        )
+    return week_start
+
+
+def weekly_leaderboard(db, week_start):
+    published = db.execute(
+        "SELECT status FROM weekly_challenges WHERE week_start=?",
+        (week_start,),
+    ).fetchone()
+    if not published or published["status"] != "finalized":
+        return []
+    rows = db.execute(
+        """
+        SELECT u.display_name, s.score, s.verification_status
+        FROM weekly_submissions s
+        JOIN users u ON u.id=s.user_id
+        WHERE s.week_start=? AND s.leaderboard_opt_in=1
+          AND s.verification_status='verified' AND s.score IS NOT NULL
+        ORDER BY s.score DESC, u.display_name COLLATE NOCASE ASC
+        """,
+        (week_start,),
+    ).fetchall()
+    result = []
+    previous_score = None
+    rank = 0
+    for index, row in enumerate(rows, start=1):
+        score = int(row["score"])
+        if score != previous_score:
+            rank = index
+            previous_score = score
+        result.append({
+            "display_name": row["display_name"],
+            "score": score,
+            "rank": rank,
+            "verification_status": "verified",
+        })
+    return result
 
 
 def daily_streak_payload(db, user_id, today):
@@ -813,6 +898,96 @@ class PlatformHandler(BaseHTTPRequestHandler):
             with connect() as db:
                 count = db.execute("SELECT COUNT(*) FROM problems").fetchone()[0]
             self.send_json(200, {"ok": True, "problems": count, "database": str(DB_PATH.name)})
+            return
+
+        if path == "/api/admin/weekly-challenge/submissions":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            query = parse_qs(parsed.query)
+            week_start = str((query.get("week_start") or [""])[0])
+            if not week_start:
+                week_start, _ = weekly_period()
+            try:
+                datetime.strptime(week_start, "%Y-%m-%d")
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "A valid week start date is required."})
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT s.id, s.user_id, u.display_name, s.solution_text, s.images_json,
+                           s.score, s.verification_status, s.leaderboard_opt_in,
+                           s.submitted_at, s.assessed_at
+                    FROM weekly_submissions s
+                    JOIN users u ON u.id=s.user_id
+                    WHERE s.week_start=?
+                    ORDER BY s.submitted_at ASC
+                    """,
+                    (week_start,),
+                ).fetchall()
+                submissions = [
+                    {**dict(row), "images": json.loads(row["images_json"] or "[]")}
+                    for row in rows
+                ]
+            self.send_json(200, {"ok": True, "week_start": week_start, "submissions": submissions})
+            return
+
+        if path == "/api/weekly-challenge":
+            now = datetime.now(timezone.utc)
+            week_start, week_end = weekly_period(now)
+            user_id = self.user_id()
+            with connect() as db:
+                ensure_weekly_challenge(db, week_start, week_end)
+                challenge = db.execute(
+                    """
+                    SELECT c.week_start, c.week_end, c.status, c.results_announced_at,
+                           p.problem_id, p.title, p.competition, p.domain, p.problem_text_en,
+                           p.problem_text_original, p.language, p.images_json, p.difficulty_score,
+                           p.source_booklet, p.booklet_source
+                    FROM weekly_challenges c JOIN problems p ON p.problem_id=c.problem_id
+                    WHERE c.week_start=?
+                    """,
+                    (week_start,),
+                ).fetchone()
+                if not challenge:
+                    self.send_json(503, {"ok": False, "error": "Weekly Challenge is not available yet."})
+                    return
+                submission = None
+                if user_id:
+                    submission = db.execute(
+                        """
+                        SELECT id, solution_text, images_json, score, verification_status, leaderboard_opt_in,
+                               submitted_at, assessed_at
+                        FROM weekly_submissions WHERE week_start=? AND user_id=?
+                        """,
+                        (week_start, user_id),
+                    ).fetchone()
+                leaderboard = weekly_leaderboard(db, week_start)
+                self.send_json(200, {
+                    "ok": True,
+                    "week_start": week_start,
+                    "week_end": week_end,
+                    "next_reset_at": datetime.combine(
+                        datetime.strptime(week_end, "%Y-%m-%d").date(),
+                        datetime.min.time(), tzinfo=timezone.utc
+                    ).isoformat(),
+                    "status": challenge["status"],
+                    "problem": {
+                        "problem_id": challenge["problem_id"],
+                        "title": challenge["title"],
+                        "competition": challenge["competition"],
+                        "domain": challenge["domain"],
+                        "problem_text": challenge["problem_text_en"] or challenge["problem_text_original"] or "",
+                        "images": json.loads(challenge["images_json"] or "[]"),
+                        "difficulty_score": challenge["difficulty_score"],
+                        "source_booklet": challenge["source_booklet"] or challenge["booklet_source"],
+                    },
+                    "submission": ({**dict(submission), "images": json.loads(submission["images_json"] or "[]")} if submission else None),
+                    "leaderboard": leaderboard,
+                    "leaderboard_count": len(leaderboard),
+                    "leaderboard_opt_in": bool(submission["leaderboard_opt_in"]) if submission else False,
+                })
             return
 
         if path == "/api/daily-problem":
@@ -1612,10 +1787,197 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_BODY_BYTES
+            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path == "/api/weekly-challenge/submit" else MAX_BODY_BYTES
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/admin/weekly-challenge/assess":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                submission_id = int(payload.get("submission_id"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid submission ID is required."})
+                return
+            decision = str(payload.get("decision", "")).strip().lower()
+            score = payload.get("score")
+            if decision not in {"verified", "rejected"}:
+                self.send_json(400, {"ok": False, "error": "Choose verified or rejected."})
+                return
+            if decision == "verified" and (isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 10):
+                self.send_json(400, {"ok": False, "error": "Verified scores must be whole numbers from 0 to 10."})
+                return
+            if decision == "rejected":
+                score = None
+            with connect() as db:
+                row = db.execute(
+                    "SELECT week_start, user_id FROM weekly_submissions WHERE id=?",
+                    (submission_id,),
+                ).fetchone()
+                if not row:
+                    self.send_json(404, {"ok": False, "error": "Submission not found."})
+                    return
+                db.execute(
+                    """
+                    UPDATE weekly_submissions
+                    SET score=?, verification_status=?, assessed_at=?, assessed_by=?
+                    WHERE id=?
+                    """,
+                    (score, decision, now_iso(), admin_id, submission_id),
+                )
+                record_admin_audit(
+                    db, admin_id, "weekly_challenge.submission_assessed",
+                    "weekly_submission", submission_id,
+                    {"decision": decision, "score": score, "week_start": row["week_start"]},
+                )
+                record_activity(db, row["user_id"], "weekly_challenge.assessed", {
+                    "week_start": row["week_start"], "verification_status": decision,
+                })
+            self.send_json(200, {"ok": True, "submission_id": submission_id,
+                                 "verification_status": decision, "score": score})
+            return
+
+        if path == "/api/admin/weekly-challenge/announce-results":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                week_start = str(payload.get("week_start", ""))
+                datetime.strptime(week_start, "%Y-%m-%d")
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid week start date is required."})
+                return
+            with connect() as db:
+                challenge = db.execute(
+                    "SELECT status, week_end FROM weekly_challenges WHERE week_start=?",
+                    (week_start,),
+                ).fetchone()
+                if not challenge:
+                    self.send_json(404, {"ok": False, "error": "Weekly Challenge not found."})
+                    return
+                if datetime.now(timezone.utc).date().isoformat() < challenge["week_end"]:
+                    self.send_json(409, {"ok": False, "error": "Results cannot be announced before the challenge closes."})
+                    return
+                pending = db.execute(
+                    """
+                    SELECT COUNT(*) AS total FROM weekly_submissions
+                    WHERE week_start=? AND verification_status='pending'
+                    """,
+                    (week_start,),
+                ).fetchone()["total"]
+                if pending:
+                    self.send_json(409, {"ok": False, "error": "Assess all submitted solutions before announcing results."})
+                    return
+                db.execute(
+                    """
+                    UPDATE weekly_challenges
+                    SET status='finalized', results_announced_at=?
+                    WHERE week_start=?
+                    """,
+                    (now_iso(), week_start),
+                )
+                db.execute(
+                    "UPDATE weekly_submissions SET images_json='[]' WHERE week_start=?",
+                    (week_start,),
+                )
+                record_admin_audit(
+                    db, admin_id, "weekly_challenge.results_announced",
+                    "weekly_challenge", week_start,
+                )
+            self.send_json(200, {"ok": True, "week_start": week_start, "status": "finalized"})
+            return
+
+        if path == "/api/weekly-challenge/submit":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            solution = payload.get("solution_text", "")
+            if not isinstance(solution, str) or len(solution.strip()) < 1 or len(solution) > 30000:
+                self.send_json(400, {"ok": False, "error": "Write a solution between 1 and 30,000 characters."})
+                return
+            images = payload.get("images", [])
+            if not isinstance(images, list) or len(images) > 3:
+                self.send_json(400, {"ok": False, "error": "Upload no more than three solution images."})
+                return
+            for image_data in images:
+                if not isinstance(image_data, str) or len(image_data) > 1400000:
+                    self.send_json(400, {"ok": False, "error": "Each solution image must be 1 MB or smaller."})
+                    return
+                image_match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", image_data)
+                if not image_match:
+                    self.send_json(400, {"ok": False, "error": "Use PNG, JPEG, or WebP solution images."})
+                    return
+                try:
+                    image_bytes = base64.b64decode(image_match.group(2), validate=True)
+                except (ValueError, base64.binascii.Error):
+                    self.send_json(400, {"ok": False, "error": "A solution image could not be read."})
+                    return
+                if len(image_bytes) > 1024 * 1024:
+                    self.send_json(400, {"ok": False, "error": "Each solution image must be 1 MB or smaller."})
+                    return
+            opt_in = payload.get("leaderboard_opt_in", False)
+            if not isinstance(opt_in, bool):
+                self.send_json(400, {"ok": False, "error": "Invalid leaderboard preference."})
+                return
+            week_start, week_end = weekly_period()
+            with connect() as db:
+                ensure_weekly_challenge(db, week_start, week_end)
+                challenge = db.execute(
+                    "SELECT status FROM weekly_challenges WHERE week_start=?",
+                    (week_start,),
+                ).fetchone()
+                if not challenge or challenge["status"] != "open" or datetime.now(timezone.utc).date().isoformat() >= week_end:
+                    self.send_json(409, {"ok": False, "error": "This Weekly Challenge is closed."})
+                    return
+                db.execute(
+                    """
+                    INSERT INTO weekly_submissions(
+                        week_start, user_id, solution_text, images_json, leaderboard_opt_in, submitted_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(week_start, user_id) DO UPDATE SET
+                        solution_text=excluded.solution_text,
+                        images_json=excluded.images_json,
+                        leaderboard_opt_in=excluded.leaderboard_opt_in,
+                        submitted_at=excluded.submitted_at,
+                        score=NULL, verification_status='pending',
+                        assessed_at=NULL, assessed_by=NULL
+                    """,
+                    (week_start, user_id, solution.strip(), json.dumps(images), int(opt_in), now_iso()),
+                )
+                record_activity(db, user_id, "weekly_challenge.submitted", {
+                    "week_start": week_start,
+                    "leaderboard_opt_in": opt_in,
+                })
+            self.send_json(200, {"ok": True, "week_start": week_start, "verification_status": "pending"})
+            return
+
+        if path == "/api/weekly-challenge/leaderboard-preference":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            opt_in = payload.get("leaderboard_opt_in")
+            if not isinstance(opt_in, bool):
+                self.send_json(400, {"ok": False, "error": "Invalid leaderboard preference."})
+                return
+            week_start, _ = weekly_period()
+            with connect() as db:
+                cursor = db.execute(
+                    """
+                    UPDATE weekly_submissions SET leaderboard_opt_in=?
+                    WHERE week_start=? AND user_id=?
+                    """,
+                    (int(opt_in), week_start, user_id),
+                )
+                if cursor.rowcount < 1:
+                    self.send_json(404, {"ok": False, "error": "Submit a solution before changing this preference."})
+                    return
+                record_activity(db, user_id, "weekly_challenge.leaderboard_preference", {
+                    "week_start": week_start, "leaderboard_opt_in": opt_in,
+                })
+            self.send_json(200, {"ok": True, "leaderboard_opt_in": opt_in})
             return
 
         if path == "/api/daily-problem/participation":

@@ -334,3 +334,46 @@
 @media(max-width:600px){.oi-daily-topline{align-items:flex-start}.oi-daily-countdown strong{font-size:17px}.oi-daily-choice{flex:1;padding:10px 12px}.oi-daily-footer{display:grid}}
 
 .oi-daily-images{display:grid;gap:12px;margin-top:16px}.oi-daily-images img{max-width:100%;max-height:440px;object-fit:contain;border:1px solid var(--oi-line);border-radius:12px;background:#fff;padding:8px}
+
+
+/* Weekly Challenge */
+.oi-weekly-card{padding:clamp(20px,3vw,34px);margin-bottom:28px;border:1px solid rgba(173,139,255,.22);background:linear-gradient(125deg,rgba(39,42,77,.92),rgba(17,26,43,.97) 58%,rgba(33,55,76,.78))}
+.oi-weekly-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:22px}
+.oi-weekly-heading h2{margin:6px 0;font-size:clamp(24px,3vw,34px)}
+.oi-weekly-heading p{max-width:620px;margin:8px 0 0;color:var(--oi-muted);font-size:13px;line-height:1.65}
+.oi-weekly-countdown{display:grid;justify-items:end;gap:3px;white-space:nowrap}
+.oi-weekly-countdown small,.oi-weekly-countdown span{font:600 10px 'DM Mono',monospace;letter-spacing:.12em;color:var(--oi-muted)}
+.oi-weekly-countdown strong{font:700 19px 'DM Mono',monospace;color:#c5a8ff;font-variant-numeric:tabular-nums}
+.oi-weekly-card>h3{margin:12px 0}
+.oi-weekly-submit{display:grid;gap:12px;margin-top:24px}
+.oi-weekly-submit>label:first-child{font-size:13px;font-weight:700}
+.oi-weekly-submit textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:150px;padding:14px;border:1px solid var(--oi-line);border-radius:12px;background:rgba(0,0,0,.2);color:var(--oi-text);font:14px/1.7 inherit}
+.oi-weekly-submit textarea:focus{outline:2px solid rgba(173,139,255,.45);border-color:#ad8bff}
+.oi-weekly-optin{display:flex;align-items:flex-start;gap:9px;color:var(--oi-muted);font-size:12px;line-height:1.5}
+.oi-weekly-optin input{margin-top:2px;accent-color:#ad8bff}
+.oi-weekly-submit>small{color:var(--oi-muted);font-size:11px}
+.oi-weekly-submit button:disabled{opacity:.55;cursor:not-allowed}
+.oi-weekly-closed{padding:14px;border-radius:10px;background:rgba(255,255,255,.04);color:var(--oi-muted);font-size:13px}
+.oi-weekly-status{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;padding:13px;border:1px solid var(--oi-line);border-radius:10px;color:var(--oi-muted);font-size:12px}
+.oi-weekly-status b{color:var(--oi-text)}
+.oi-weekly-leaderboard{margin-top:26px;padding-top:20px;border-top:1px solid var(--oi-line)}
+.oi-weekly-leaderboard-head{display:flex;align-items:center;justify-content:space-between}
+.oi-weekly-leaderboard-head h3{margin:0;font-size:17px}
+.oi-weekly-leaderboard-head>span{font:600 11px 'DM Mono',monospace;color:var(--oi-muted)}
+.oi-weekly-leaderboard>p{font-size:12px;color:var(--oi-muted)}
+.oi-weekly-leaderboard ol{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:7px}
+.oi-weekly-leaderboard li{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--oi-line);border-radius:9px;font-size:13px}
+.oi-weekly-leaderboard li>b{color:#c5a8ff;font:700 12px 'DM Mono',monospace}
+.oi-weekly-leaderboard li>strong{font:700 12px 'DM Mono',monospace}
+@media(max-width:600px){.oi-weekly-heading{align-items:flex-start}.oi-weekly-countdown strong{font-size:15px}.oi-weekly-leaderboard li{grid-template-columns:28px 1fr auto}}
+
+.oi-weekly-preview{padding:14px;border:1px dashed var(--oi-line);border-radius:10px;background:rgba(255,255,255,.025);overflow-wrap:anywhere}.oi-weekly-preview>small{display:block;margin-bottom:10px;color:var(--oi-muted);font:600 10px 'DM Mono',monospace;letter-spacing:.12em}.oi-weekly-preview .katex-display{overflow-x:auto;overflow-y:hidden}
+
+
+.oi-weekly-upload{display:grid;gap:6px;font-size:12px;font-weight:700}
+.oi-weekly-upload small{font-size:11px;font-weight:400;color:var(--oi-muted)}
+.oi-weekly-upload input{max-width:100%;padding:10px;border:1px dashed var(--oi-line);border-radius:9px;color:var(--oi-muted);font:12px inherit}
+.oi-weekly-upload-previews{display:flex;flex-wrap:wrap;gap:12px}
+.oi-weekly-upload-previews>div{display:grid;gap:6px;max-width:150px}
+.oi-weekly-upload-previews img{width:140px;height:110px;object-fit:contain;background:#fff;border:1px solid var(--oi-line);border-radius:8px;padding:4px}
+.oi-weekly-upload-previews button{justify-self:start;border:0;background:transparent;color:#ffaaa9;font-size:11px;cursor:pointer}

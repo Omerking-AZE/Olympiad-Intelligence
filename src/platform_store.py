@@ -286,6 +286,37 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_daily_participation_user_date
                 ON daily_participation(user_id, utc_date);
 
+            CREATE TABLE IF NOT EXISTS weekly_challenges (
+                week_start TEXT PRIMARY KEY,
+                week_end TEXT NOT NULL,
+                problem_id TEXT NOT NULL REFERENCES problems(problem_id) ON DELETE RESTRICT,
+                status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed', 'finalized')),
+                results_announced_at TEXT,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS weekly_submissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                week_start TEXT NOT NULL REFERENCES weekly_challenges(week_start) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                solution_text TEXT NOT NULL DEFAULT '',
+                images_json TEXT NOT NULL DEFAULT '[]',
+                score INTEGER CHECK (score IS NULL OR score BETWEEN 0 AND 10),
+                verification_status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (verification_status IN ('pending', 'verified', 'rejected')),
+                leaderboard_opt_in INTEGER NOT NULL DEFAULT 0 CHECK (leaderboard_opt_in IN (0, 1)),
+                submitted_at TEXT NOT NULL,
+                assessed_at TEXT,
+                assessed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                UNIQUE (week_start, user_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_weekly_submissions_week_score
+                ON weekly_submissions(week_start, verification_status, score DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_weekly_submissions_user
+                ON weekly_submissions(user_id, submitted_at DESC);
+
             CREATE TABLE IF NOT EXISTS admin_audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
