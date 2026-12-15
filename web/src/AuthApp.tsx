@@ -902,7 +902,7 @@ function WeeklyChallengeCard() {
               <b>{entry.rank}</b><span>{entry.display_name}</span><strong>{entry.score}/10</strong>
             </li>)}</ol> : <p>{t("No verified public results yet. Opt in to appear after your score is verified.")}</p>}
         </div>
-      </div> : <p>{t("No Weekly Challenge is available yet.")}</>}
+      </div> : <p>{t("No Weekly Challenge is available yet.")}</p>}
     {error && challenge && <p className="oi-daily-error">{t(error)}</p>}
   </section>;
 }
