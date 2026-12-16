@@ -317,6 +317,43 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_weekly_submissions_user
                 ON weekly_submissions(user_id, submitted_at DESC);
 
+            CREATE TABLE IF NOT EXISTS mock_contests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                duration_minutes INTEGER NOT NULL CHECK (duration_minutes IN (30, 60, 90)),
+                problem_count INTEGER NOT NULL CHECK (problem_count IN (5, 10, 15)),
+                problem_ids_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'in_progress'
+                    CHECK (status IN ('in_progress', 'submitted', 'evaluated', 'expired')),
+                started_at TEXT NOT NULL,
+                deadline_at TEXT NOT NULL,
+                submitted_at TEXT,
+                assessed_at TEXT,
+                assessed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                score INTEGER CHECK (score IS NULL OR score BETWEEN 0 AND 10),
+                results_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS mock_contest_answers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                contest_id INTEGER NOT NULL REFERENCES mock_contests(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                problem_id TEXT NOT NULL REFERENCES problems(problem_id) ON DELETE RESTRICT,
+                solution_text TEXT NOT NULL DEFAULT '',
+                images_json TEXT NOT NULL DEFAULT '[]',
+                is_correct INTEGER CHECK (is_correct IS NULL OR is_correct IN (0, 1)),
+                assessed_at TEXT,
+                UNIQUE (contest_id, problem_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_mock_contests_user_created
+                ON mock_contests(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_mock_contests_status_deadline
+                ON mock_contests(status, deadline_at);
+            CREATE INDEX IF NOT EXISTS idx_mock_answers_user
+                ON mock_contest_answers(user_id, contest_id);
+
             CREATE TABLE IF NOT EXISTS admin_audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
