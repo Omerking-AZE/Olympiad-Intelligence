@@ -1240,7 +1240,6 @@ type PublicCollectionSummary = {
   id: number;
   name: string;
   description: string;
-  user_id: number;
   creator_name: string;
   published_at: string;
   problem_count: number;
