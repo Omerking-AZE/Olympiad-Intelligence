@@ -248,6 +248,17 @@ def weekly_leaderboard(db, week_start):
     return result
 
 
+def mock_contest_score(problem_ids, results):
+    """Convert a complete per-question correctness assessment to a 0–10 score."""
+    if not isinstance(problem_ids, list) or not problem_ids:
+        raise ValueError("A mock contest must contain at least one problem.")
+    if not isinstance(results, dict) or set(results) != set(problem_ids):
+        raise ValueError("Every mock contest problem must be assessed.")
+    if any(type(results[problem_id]) is not bool for problem_id in problem_ids):
+        raise ValueError("Each assessment must be true or false.")
+    return round(10 * sum(results[problem_id] for problem_id in problem_ids) / len(problem_ids))
+
+
 def daily_streak_payload(db, user_id, today):
     rows = db.execute(
         """
@@ -963,7 +974,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if user_id is None:
                 return
             try:
-                contest_id = int(path.split("/")[4])
+                contest_id = int(path.split("/")[3])
             except (ValueError, IndexError):
                 self.send_json(400, {"ok": False, "error": "Invalid contest ID."})
                 return
@@ -2046,10 +2057,11 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     self.send_json(404, {"ok": False, "error": "Submittable mock contest not found."})
                     return
                 ids = json.loads(contest["problem_ids_json"])
-                if set(results) != set(ids) or any(type(results[key]) is not bool for key in ids):
+                try:
+                    score = mock_contest_score(ids, results)
+                except ValueError:
                     self.send_json(400, {"ok": False, "error": "Mark every answer correct or incorrect."})
                     return
-                score = round(10 * sum(1 for key in ids if results[key]) / len(ids))
                 for problem_id in ids:
                     db.execute(
                         "UPDATE mock_contest_answers SET is_correct=?, assessed_at=? WHERE contest_id=? AND problem_id=?",
