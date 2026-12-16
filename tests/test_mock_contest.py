@@ -1,4 +1,5 @@
 import random
+import sqlite3
 import sys
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from app_server import (
     build_mock_problem_plan,
     mock_contest_score,
     mock_problem_topic,
+    refresh_mock_contest_state,
 )
 
 
@@ -115,6 +117,64 @@ class TestMockContestProblemSelection(unittest.TestCase):
         only_geometry = [item for item in sample_problems() if item["domain"] == "Geometry"]
         with self.assertRaises(ValueError):
             build_mock_problem_plan(only_geometry, 1, random.Random(1))
+
+
+class TestMockContestDayState(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+            CREATE TABLE mock_contests (
+                id INTEGER PRIMARY KEY,
+                status TEXT NOT NULL,
+                submitted_at TEXT
+            );
+            CREATE TABLE mock_contest_days (
+                id INTEGER PRIMARY KEY,
+                contest_id INTEGER NOT NULL,
+                day_number INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                started_at TEXT,
+                deadline_at TEXT,
+                submitted_at TEXT,
+                assessed_at TEXT
+            );
+            INSERT INTO mock_contests(id, status) VALUES (1, 'in_progress');
+            INSERT INTO mock_contest_days(contest_id, day_number, status, submitted_at)
+            VALUES (1, 1, 'submitted', '2026-12-16T08:00:00+00:00');
+            INSERT INTO mock_contest_days(contest_id, day_number, status)
+            VALUES (1, 2, 'not_started');
+        """)
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_submitting_day_one_does_not_close_two_day_exam(self):
+        days = refresh_mock_contest_state(self.db, 1)
+        contest = self.db.execute(
+            "SELECT status FROM mock_contests WHERE id=1"
+        ).fetchone()
+        self.assertEqual(contest["status"], "in_progress")
+        self.assertEqual([day["status"] for day in days], ["submitted", "not_started"])
+
+    def test_expired_second_day_closes_the_exam_for_review(self):
+        self.db.execute(
+            """
+            UPDATE mock_contest_days
+            SET status='in_progress', started_at='2000-01-01T00:00:00+00:00',
+                deadline_at='2000-01-01T04:30:00+00:00'
+            WHERE contest_id=1 AND day_number=2
+            """
+        )
+        days = refresh_mock_contest_state(self.db, 1)
+        contest = self.db.execute(
+            "SELECT status, submitted_at FROM mock_contests WHERE id=1"
+        ).fetchone()
+        self.assertEqual(days[1]["status"], "expired")
+        self.assertEqual(contest["status"], "submitted")
+        self.assertIsNotNone(contest["submitted_at"])
+
+
 
 
 if __name__ == "__main__":
