@@ -248,6 +248,198 @@ def weekly_leaderboard(db, week_start):
     return result
 
 
+MOCK_TOPICS = ("geometry", "algebra", "number_theory", "combinatorics")
+
+
+def mock_problem_topic(domain, problem_type="", topics_json="[]"):
+    """Map MathNet topic metadata to one of the four olympiad problem areas."""
+    values = [str(domain or ""), str(problem_type or "")]
+    try:
+        parsed_topics = json.loads(topics_json or "[]") if isinstance(topics_json, str) else topics_json
+        if isinstance(parsed_topics, list):
+            values.extend(str(item) for item in parsed_topics if item)
+    except (TypeError, json.JSONDecodeError):
+        values.append(str(topics_json or ""))
+    text = " | ".join(values).lower().replace("_", " ").replace("-", " ")
+    patterns = {
+        "geometry": (r"\bgeometry\b", r"\bgeom\b", r"\bhəndəsə\b"),
+        "algebra": (r"\balgebra\b", r"\balg\b", r"\bcebir\b"),
+        "number_theory": (
+            r"\bnumber\s+theory\b", r"\btheory\s+of\s+numbers\b",
+            r"\bnt\b", r"\bədədlər\s+nəzəriyyəsi\b",
+        ),
+        "combinatorics": (
+            r"\bcombinatorics\b", r"\bcombinatorial\b",
+            r"\bdiscrete\s+mathematics\b", r"\bkombinatorika\b",
+        ),
+    }
+    for topic in MOCK_TOPICS:
+        if any(re.search(pattern, text) for pattern in patterns[topic]):
+            return topic
+    return None
+
+
+def mock_problem_source_rank(problem):
+    """Prefer actual IMO/TST material, then other named olympiad papers."""
+    source = " ".join(str(problem.get(key) or "") for key in (
+        "competition", "title", "source_booklet", "booklet_source"
+    )).lower()
+    if (
+        re.search(r"\bimo\b", source)
+        or "international mathematical olympiad" in source
+        or re.search(r"\btst\b", source)
+        or "team selection test" in source
+        or "selection test" in source
+    ):
+        return 0
+    if "olympiad" in source or "olympiad" in str(problem.get("competition") or "").lower():
+        return 1
+    return 2
+
+
+def _mock_pick_percentile(candidates, percentile, rng):
+    ordered = sorted(
+        candidates,
+        key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or "")),
+    )
+    if not ordered:
+        raise ValueError("No problems are available for this topic.")
+    center = round((len(ordered) - 1) * percentile)
+    spread = max(1, round(len(ordered) * 0.06))
+    low = max(0, center - spread)
+    high = min(len(ordered), center + spread + 1)
+    return rng.choice(ordered[low:high])
+
+
+def build_mock_problem_plan(problem_rows, exam_days, rng=None):
+    """Build a topic-balanced TST/IMO-style paper in ascending difficulty order."""
+    if exam_days not in (1, 2):
+        raise ValueError("A mock exam must contain one or two days.")
+    picker = rng or secrets.SystemRandom()
+    pools = {topic: [] for topic in MOCK_TOPICS}
+    for source_row in problem_rows:
+        problem = dict(source_row)
+        topic = mock_problem_topic(
+            problem.get("domain"), problem.get("problem_type"), problem.get("topics_json")
+        )
+        if topic:
+            problem["_source_rank"] = mock_problem_source_rank(problem)
+            pools[topic].append(problem)
+
+    if any(not pools[topic] for topic in MOCK_TOPICS):
+        missing = [topic for topic in MOCK_TOPICS if not pools[topic]]
+        raise ValueError("The problem bank is missing these topic groups: " + ", ".join(missing))
+
+    # Use IMO/TST records wherever they cover the required topic counts.
+    if exam_days == 1:
+        preferred = {
+            topic: [item for item in pools[topic] if item["_source_rank"] == 0]
+            for topic in MOCK_TOPICS
+        }
+        candidates = {
+            topic: preferred[topic] if preferred[topic] else pools[topic]
+            for topic in MOCK_TOPICS
+        }
+        percentiles = [0.15, 0.40, 0.65, 0.90]
+        topic_order = list(MOCK_TOPICS)
+        picker.shuffle(topic_order)
+        chosen = [
+            _mock_pick_percentile(candidates[topic], percentile, picker)
+            for topic, percentile in zip(topic_order, percentiles)
+        ]
+        chosen.sort(key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or "")))
+        return [{"day_number": 1, **{key: value for key, value in item.items() if not key.startswith("_")}} for item in chosen]
+
+    duplicate_options = []
+    for first_index, first_topic in enumerate(MOCK_TOPICS):
+        for second_topic in MOCK_TOPICS[first_index + 1:]:
+            if len(pools[first_topic]) >= 2 and len(pools[second_topic]) >= 2:
+                first_imo = sum(item["_source_rank"] == 0 for item in pools[first_topic])
+                second_imo = sum(item["_source_rank"] == 0 for item in pools[second_topic])
+                duplicate_options.append((first_imo + second_imo, first_topic, second_topic))
+    if not duplicate_options:
+        raise ValueError("There are not enough distinct problems to build a two-day mock exam.")
+    best_rank = max(option[0] for option in duplicate_options)
+    best_pairs = [(first, second) for rank, first, second in duplicate_options if rank == best_rank]
+    duplicate_topics = list(picker.choice(best_pairs))
+    single_topics = [topic for topic in MOCK_TOPICS if topic not in duplicate_topics]
+
+    picks_by_topic = {}
+    for topic in duplicate_topics:
+        preferred = [item for item in pools[topic] if item["_source_rank"] == 0]
+        candidates = preferred if len(preferred) >= 2 else pools[topic]
+        ordered = sorted(
+            candidates,
+            key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or "")),
+        )
+        first = _mock_pick_percentile(ordered, 0.35, picker)
+        remaining = [item for item in ordered if item["problem_id"] != first["problem_id"]]
+        second = _mock_pick_percentile(remaining, 0.65, picker)
+        picks_by_topic[topic] = [first, second]
+
+    for topic in single_topics:
+        preferred = [item for item in pools[topic] if item["_source_rank"] == 0]
+        candidates = preferred if preferred else pools[topic]
+        picks_by_topic[topic] = [_mock_pick_percentile(candidates, 0.50, picker)]
+
+    days = [
+        [picks_by_topic[duplicate_topics[0]][0], picks_by_topic[duplicate_topics[1]][0],
+         picks_by_topic[single_topics[0]][0]],
+        [picks_by_topic[duplicate_topics[0]][1], picks_by_topic[duplicate_topics[1]][1],
+         picks_by_topic[single_topics[1]][0]],
+    ]
+    result = []
+    for day_number, day_problems in enumerate(days, start=1):
+        day_problems.sort(
+            key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or ""))
+        )
+        result.extend({
+            "day_number": day_number,
+            **{key: value for key, value in item.items() if not key.startswith("_")},
+        } for item in day_problems)
+    return result
+
+
+def mock_contest_score(problem_ids, results):
+    """Sum the official-style 0–7 mark awarded to each problem."""
+    if not isinstance(problem_ids, list) or not problem_ids:
+        raise ValueError("A mock contest must contain at least one problem.")
+    if not isinstance(results, dict) or set(results) != set(problem_ids):
+        raise ValueError("Every mock contest problem must be assessed.")
+    if any(type(results[problem_id]) is not int or not 0 <= results[problem_id] <= 7 for problem_id in problem_ids):
+        raise ValueError("Each problem score must be a whole number from 0 to 7.")
+    return sum(results[problem_id] for problem_id in problem_ids)
+
+
+def refresh_mock_contest_state(db, contest_id):
+    """Expire elapsed day sessions and close an exam after every day is submitted."""
+    now = datetime.now(timezone.utc)
+    days = db.execute(
+        "SELECT day_number, status, deadline_at FROM mock_contest_days WHERE contest_id=? ORDER BY day_number",
+        (contest_id,),
+    ).fetchall()
+    for day in days:
+        if day["status"] == "in_progress" and day["deadline_at"]:
+            if now >= datetime.fromisoformat(day["deadline_at"]):
+                db.execute(
+                    "UPDATE mock_contest_days SET status='expired', submitted_at=? "
+                    "WHERE contest_id=? AND day_number=? AND status='in_progress'",
+                    (now.isoformat(), contest_id, day["day_number"]),
+                )
+    days = db.execute(
+        "SELECT day_number, status, started_at, deadline_at, submitted_at "
+        "FROM mock_contest_days WHERE contest_id=? ORDER BY day_number",
+        (contest_id,),
+    ).fetchall()
+    if days and all(day["status"] in {"submitted", "expired", "evaluated"} for day in days):
+        db.execute(
+            "UPDATE mock_contests SET status='submitted', submitted_at=COALESCE(submitted_at, ?) "
+            "WHERE id=? AND status='in_progress'",
+            (now.isoformat(), contest_id),
+        )
+    return [dict(day) for day in days]
+
+
 def daily_streak_payload(db, user_id, today):
     rows = db.execute(
         """
@@ -931,6 +1123,104 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     for row in rows
                 ]
             self.send_json(200, {"ok": True, "week_start": week_start, "submissions": submissions})
+            return
+
+        if path == "/api/mock-contests":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT id, duration_minutes, problem_count, exam_days, status, started_at,
+                           deadline_at, submitted_at, assessed_at, score
+                    FROM mock_contests WHERE user_id=?
+                    ORDER BY created_at DESC LIMIT 30
+                    """,
+                    (user_id,),
+                ).fetchall()
+                contests = []
+                for row in rows:
+                    item = dict(row)
+                    item["days"] = refresh_mock_contest_state(db, item["id"])
+                    refreshed = db.execute(
+                        "SELECT status, submitted_at FROM mock_contests WHERE id=?",
+                        (item["id"],),
+                    ).fetchone()
+                    item["status"] = refreshed["status"]
+                    item["submitted_at"] = refreshed["submitted_at"]
+                    contests.append(item)
+            self.send_json(200, {"ok": True, "contests": contests})
+            return
+
+        if path.startswith("/api/mock-contests/") and path.endswith("/questions"):
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(path.split("/")[3])
+                day_number = int((parse_qs(parsed.query).get("day") or ["1"])[0])
+            except (ValueError, IndexError):
+                self.send_json(400, {"ok": False, "error": "A valid contest and day are required."})
+                return
+            if day_number not in (1, 2):
+                self.send_json(400, {"ok": False, "error": "Choose Day 1 or Day 2."})
+                return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT * FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock contest not found."})
+                    return
+                days = refresh_mock_contest_state(db, contest_id)
+                day = next((item for item in days if item["day_number"] == day_number), None)
+                if not day:
+                    self.send_json(404, {"ok": False, "error": "This contest does not contain that day."})
+                    return
+                if day["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This exam day has not started or has already ended."})
+                    return
+                answers = db.execute(
+                    """
+                    SELECT a.problem_id, a.solution_text, a.images_json, a.score, a.is_correct,
+                           p.title, p.competition, p.domain, p.problem_text_en, p.problem_text_original,
+                           p.images_json AS problem_images, p.difficulty_score, p.source_booklet, p.booklet_source
+                    FROM mock_contest_answers a
+                    JOIN problems p ON p.problem_id=a.problem_id
+                    WHERE a.contest_id=? AND a.user_id=? AND a.day_number=?
+                    ORDER BY a.id ASC
+                    """,
+                    (contest_id, user_id, day_number),
+                ).fetchall()
+                questions = []
+                for answer in answers:
+                    questions.append({
+                        "problem_id": answer["problem_id"],
+                        "title": answer["title"],
+                        "competition": answer["competition"],
+                        "domain": answer["domain"],
+                        "problem_text": answer["problem_text_en"] or answer["problem_text_original"] or "",
+                        "images": json.loads(answer["problem_images"] or "[]"),
+                        "difficulty_score": answer["difficulty_score"],
+                        "source_booklet": answer["source_booklet"] or answer["booklet_source"],
+                        "solution_text": answer["solution_text"] if day["status"] == "in_progress" else "",
+                        "solution_images": json.loads(answer["images_json"] or "[]") if day["status"] == "in_progress" else [],
+                        "score": answer["score"] if contest["status"] == "evaluated" else None,
+                    })
+                day = next((item for item in refresh_mock_contest_state(db, contest_id) if item["day_number"] == day_number), day)
+            self.send_json(200, {
+                "ok": True,
+                "contest": {
+                    "id": contest["id"], "exam_days": contest["exam_days"],
+                    "duration_minutes": contest["duration_minutes"],
+                    "problem_count": contest["problem_count"], "status": contest["status"],
+                    "score": contest["score"],
+                },
+                "day": day,
+                "questions": questions,
+            })
             return
 
         if path == "/api/weekly-challenge":
@@ -1787,10 +2077,398 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path == "/api/weekly-challenge/submit" else MAX_BODY_BYTES
+            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path in {"/api/weekly-challenge/submit", "/api/mock-contests/save-answer"} else MAX_BODY_BYTES
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/mock-contests/start":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            exam_days = payload.get("exam_days")
+            if type(exam_days) is not int or exam_days not in (1, 2):
+                self.send_json(400, {"ok": False, "error": "Choose a one-day or two-day mock exam."})
+                return
+            total_questions = 4 if exam_days == 1 else 6
+            started = datetime.now(timezone.utc)
+            deadline = started + timedelta(minutes=270)
+            with connect() as db:
+                active = db.execute(
+                    "SELECT id FROM mock_contests WHERE user_id=? AND status='in_progress'",
+                    (user_id,),
+                ).fetchone()
+                if active:
+                    refresh_mock_contest_state(db, active["id"])
+                    active_status = db.execute(
+                        "SELECT status FROM mock_contests WHERE id=?",
+                        (active["id"],),
+                    ).fetchone()
+                    if active_status and active_status["status"] == "in_progress":
+                        self.send_json(409, {"ok": False, "error": "Finish your current mock exam before starting another."})
+                        return
+                problem_rows = db.execute(
+                    """
+                    SELECT problem_id, title, competition, domain, problem_type, topics_json,
+                           difficulty_score, source_booklet, booklet_source
+                    FROM problems
+                    WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''
+                    """
+                ).fetchall()
+                try:
+                    plan = build_mock_problem_plan(problem_rows, exam_days)
+                except ValueError as error:
+                    self.send_json(503, {"ok": False, "error": str(error)})
+                    return
+                problem_ids = [item["problem_id"] for item in plan]
+                cursor = db.execute(
+                    """
+                    INSERT INTO mock_contests(
+                        user_id, duration_minutes, problem_count, exam_days, problem_ids_json,
+                        status, started_at, deadline_at, created_at
+                    ) VALUES (?, 270, ?, ?, ?, 'in_progress', ?, ?, ?)
+                    """,
+                    (
+                        user_id, total_questions, exam_days, json.dumps(problem_ids),
+                        started.isoformat(), deadline.isoformat(), now_iso(),
+                    ),
+                )
+                contest_id = cursor.lastrowid
+                for day_number in range(1, exam_days + 1):
+                    if day_number == 1:
+                        db.execute(
+                            """
+                            INSERT INTO mock_contest_days(
+                                contest_id, day_number, status, started_at, deadline_at
+                            ) VALUES (?, ?, 'in_progress', ?, ?)
+                            """,
+                            (contest_id, day_number, started.isoformat(), deadline.isoformat()),
+                        )
+                    else:
+                        db.execute(
+                            "INSERT INTO mock_contest_days(contest_id, day_number, status) VALUES (?, ?, 'not_started')",
+                            (contest_id, day_number),
+                        )
+                for item in plan:
+                    db.execute(
+                        """
+                        INSERT INTO mock_contest_answers(
+                            contest_id, user_id, problem_id, day_number
+                        ) VALUES (?, ?, ?, ?)
+                        """,
+                        (contest_id, user_id, item["problem_id"], item["day_number"]),
+                    )
+                record_activity(db, user_id, "mock_contest.started", {
+                    "contest_id": contest_id, "exam_days": exam_days,
+                    "problem_count": total_questions, "minutes_per_day": 270,
+                })
+            self.send_json(201, {
+                "ok": True, "contest_id": contest_id, "exam_days": exam_days,
+                "day_number": 1, "deadline_at": deadline.isoformat(),
+            })
+            return
+
+        if path == "/api/mock-contests/start-day":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+                day_number = int(payload.get("day_number"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest and day are required."})
+                return
+            if day_number not in (1, 2):
+                self.send_json(400, {"ok": False, "error": "Choose Day 1 or Day 2."})
+                return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT exam_days, status FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock exam not found."})
+                    return
+                if contest["status"] != "in_progress" or day_number > int(contest["exam_days"]):
+                    self.send_json(409, {"ok": False, "error": "This exam day is not available."})
+                    return
+                days = refresh_mock_contest_state(db, contest_id)
+                day = next(item for item in days if item["day_number"] == day_number)
+                if day["status"] == "in_progress":
+                    self.send_json(200, {"ok": True, "deadline_at": day["deadline_at"], "day_number": day_number})
+                    return
+                if day["status"] != "not_started":
+                    self.send_json(409, {"ok": False, "error": "This exam day has already ended."})
+                    return
+                if day_number == 2:
+                    first_day = next(item for item in days if item["day_number"] == 1)
+                    if first_day["status"] not in {"submitted", "expired"}:
+                        self.send_json(409, {"ok": False, "error": "Submit Day 1 before starting Day 2."})
+                        return
+                started = datetime.now(timezone.utc)
+                deadline = started + timedelta(minutes=270)
+                db.execute(
+                    """
+                    UPDATE mock_contest_days
+                    SET status='in_progress', started_at=?, deadline_at=?
+                    WHERE contest_id=? AND day_number=? AND status='not_started'
+                    """,
+                    (started.isoformat(), deadline.isoformat(), contest_id, day_number),
+                )
+                record_activity(db, user_id, "mock_contest.day_started", {
+                    "contest_id": contest_id, "day_number": day_number,
+                })
+            self.send_json(200, {"ok": True, "deadline_at": deadline.isoformat(), "day_number": day_number})
+            return
+
+        if path == "/api/mock-contests/save-answer":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+                day_number = int(payload.get("day_number"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest and day are required."})
+                return
+            problem_id = str(payload.get("problem_id", "")).strip()
+            solution = payload.get("solution_text", "")
+            images = payload.get("images", [])
+            if day_number not in (1, 2) or not problem_id or not isinstance(solution, str) or len(solution) > 30000:
+                self.send_json(400, {"ok": False, "error": "Check the exam day, problem, and solution text."})
+                return
+            if not isinstance(images, list) or len(images) > 3:
+                self.send_json(400, {"ok": False, "error": "Upload no more than three images per answer."})
+                return
+            for image_data in images:
+                if not isinstance(image_data, str) or len(image_data) > 1400000:
+                    self.send_json(400, {"ok": False, "error": "Each image must be 1 MB or smaller."})
+                    return
+                match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", image_data)
+                if not match:
+                    self.send_json(400, {"ok": False, "error": "Use PNG, JPEG, or WebP images."})
+                    return
+                try:
+                    data = base64.b64decode(match.group(2), validate=True)
+                except (ValueError, base64.binascii.Error):
+                    self.send_json(400, {"ok": False, "error": "An image could not be read."})
+                    return
+                if len(data) > 1024 * 1024:
+                    self.send_json(400, {"ok": False, "error": "Each image must be 1 MB or smaller."})
+                    return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT status FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock exam not found."})
+                    return
+                days = refresh_mock_contest_state(db, contest_id)
+                day = next((item for item in days if item["day_number"] == day_number), None)
+                if not day or day["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This exam day is not active."})
+                    return
+                cursor = db.execute(
+                    """
+                    UPDATE mock_contest_answers
+                    SET solution_text=?, images_json=?
+                    WHERE contest_id=? AND user_id=? AND day_number=? AND problem_id=?
+                    """,
+                    (solution, json.dumps(images), contest_id, user_id, day_number, problem_id),
+                )
+                if cursor.rowcount == 0:
+                    self.send_json(404, {"ok": False, "error": "Question not found in this exam day."})
+                    return
+            self.send_json(200, {"ok": True})
+            return
+
+        if path == "/api/mock-contests/submit-day":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+                day_number = int(payload.get("day_number"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest and day are required."})
+                return
+            if day_number not in (1, 2):
+                self.send_json(400, {"ok": False, "error": "Choose Day 1 or Day 2."})
+                return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT status FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock exam not found."})
+                    return
+                if contest["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This mock exam has already ended."})
+                    return
+                days = refresh_mock_contest_state(db, contest_id)
+                day = next((item for item in days if item["day_number"] == day_number), None)
+                if day and day["status"] == "expired":
+                    current = db.execute(
+                        "SELECT status FROM mock_contests WHERE id=?",
+                        (contest_id,),
+                    ).fetchone()
+                    record_activity(db, user_id, "mock_contest.day_expired", {
+                        "contest_id": contest_id, "day_number": day_number,
+                        "exam_status": current["status"],
+                    })
+                    self.send_json(200, {
+                        "ok": True, "day_status": "expired",
+                        "exam_status": current["status"], "days": days,
+                    })
+                    return
+                if not day or day["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This exam day is not active."})
+                    return
+                db.execute(
+                    """
+                    UPDATE mock_contest_days SET status='submitted', submitted_at=?
+                    WHERE contest_id=? AND day_number=? AND status='in_progress'
+                    """,
+                    (now_iso(), contest_id, day_number),
+                )
+                days = refresh_mock_contest_state(db, contest_id)
+                current = db.execute(
+                    "SELECT status FROM mock_contests WHERE id=?",
+                    (contest_id,),
+                ).fetchone()
+                record_activity(db, user_id, "mock_contest.day_submitted", {
+                    "contest_id": contest_id, "day_number": day_number,
+                    "exam_status": current["status"],
+                })
+            self.send_json(200, {
+                "ok": True, "day_status": "submitted", "exam_status": current["status"],
+                "days": days,
+            })
+            return
+
+        if path == "/api/admin/mock-contests/submissions":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT c.id, c.user_id, u.display_name, c.problem_ids_json, c.status,
+                           c.duration_minutes, c.problem_count, c.exam_days, c.started_at, c.submitted_at
+                    FROM mock_contests c JOIN users u ON u.id=c.user_id
+                    WHERE c.status='submitted'
+                    ORDER BY c.submitted_at ASC
+                    LIMIT 100
+                    """
+                ).fetchall()
+                result = []
+                for row in rows:
+                    days = db.execute(
+                        """
+                        SELECT day_number, status, started_at, deadline_at, submitted_at
+                        FROM mock_contest_days WHERE contest_id=? ORDER BY day_number
+                        """,
+                        (row["id"],),
+                    ).fetchall()
+                    answers = db.execute(
+                        """
+                        SELECT a.problem_id, a.day_number, a.solution_text, a.images_json,
+                               p.title, p.competition, p.domain, p.problem_text_en,
+                               p.problem_text_original, p.images_json AS problem_images,
+                               p.difficulty_score
+                        FROM mock_contest_answers a
+                        JOIN problems p ON p.problem_id=a.problem_id
+                        WHERE a.contest_id=? AND a.user_id=?
+                        ORDER BY a.day_number, a.id
+                        """,
+                        (row["id"], row["user_id"]),
+                    ).fetchall()
+                    result.append({
+                        **dict(row),
+                        "problem_ids": json.loads(row["problem_ids_json"]),
+                        "days": [dict(day) for day in days],
+                        "answers": [{
+                            **dict(answer),
+                            "images": json.loads(answer["images_json"] or "[]"),
+                            "problem_images": json.loads(answer["problem_images"] or "[]"),
+                        } for answer in answers],
+                    })
+            self.send_json(200, {"ok": True, "submissions": result})
+            return
+
+        if path == "/api/admin/mock-contests/assess":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+                scores = payload.get("scores")
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest ID is required."})
+                return
+            if not isinstance(scores, dict):
+                self.send_json(400, {"ok": False, "error": "Provide a 0–7 score for every problem."})
+                return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT user_id, problem_ids_json, status, problem_count FROM mock_contests WHERE id=?",
+                    (contest_id,),
+                ).fetchone()
+                if not contest or contest["status"] != "submitted":
+                    self.send_json(404, {"ok": False, "error": "Submitted mock exam not found."})
+                    return
+                problem_ids = json.loads(contest["problem_ids_json"])
+                try:
+                    total_score = mock_contest_score(problem_ids, scores)
+                except ValueError as error:
+                    self.send_json(400, {"ok": False, "error": str(error)})
+                    return
+                now = now_iso()
+                for problem_id in problem_ids:
+                    db.execute(
+                        """
+                        UPDATE mock_contest_answers
+                        SET score=?, is_correct=?, assessed_at=?
+                        WHERE contest_id=? AND problem_id=?
+                        """,
+                        (
+                            scores[problem_id],
+                            1 if scores[problem_id] == 7 else 0,
+                            now,
+                            contest_id,
+                            problem_id,
+                        ),
+                    )
+                db.execute(
+                    """
+                    UPDATE mock_contest_days SET status='evaluated', assessed_at=?
+                    WHERE contest_id=? AND status IN ('submitted', 'expired')
+                    """,
+                    (now, contest_id),
+                )
+                db.execute(
+                    """
+                    UPDATE mock_contests
+                    SET status='evaluated', score=?, results_json=?, assessed_at=?, assessed_by=?
+                    WHERE id=?
+                    """,
+                    (total_score, json.dumps(scores), now, admin_id, contest_id),
+                )
+                record_admin_audit(
+                    db, admin_id, "mock_contest.assessed", "mock_contest", contest_id,
+                    {"score": total_score, "maximum": int(contest["problem_count"]) * 7},
+                )
+                record_activity(db, contest["user_id"], "mock_contest.evaluated", {
+                    "contest_id": contest_id, "score": total_score,
+                    "maximum": int(contest["problem_count"]) * 7,
+                })
+            self.send_json(200, {
+                "ok": True, "contest_id": contest_id,
+                "score": total_score, "maximum_score": int(contest["problem_count"]) * 7,
+            })
             return
 
         if path == "/api/admin/weekly-challenge/assess":

@@ -377,3 +377,31 @@
 .oi-weekly-upload-previews>div{display:grid;gap:6px;max-width:150px}
 .oi-weekly-upload-previews img{width:140px;height:110px;object-fit:contain;background:#fff;border:1px solid var(--oi-line);border-radius:8px;padding:4px}
 .oi-weekly-upload-previews button{justify-self:start;border:0;background:transparent;color:#ffaaa9;font-size:11px;cursor:pointer}
+
+
+.oi-mock-card{margin:22px 0;padding:clamp(18px,3vw,30px);display:grid;gap:16px}
+.oi-mock-settings{display:flex;flex-wrap:wrap;gap:14px}
+.oi-mock-settings label{display:grid;gap:7px;color:var(--oi-muted);font-size:12px;font-weight:700}
+.oi-mock-settings select,.oi-mock-question textarea{min-width:180px;padding:11px 13px;border:1px solid var(--oi-line);border-radius:10px;background:rgba(255,255,255,.04);color:var(--oi-text);font:inherit}
+.oi-mock-question{display:grid;gap:12px;padding:18px;border:1px solid var(--oi-line);border-radius:14px;background:rgba(255,255,255,.025)}
+.oi-mock-question h3{margin:0}
+.oi-mock-question img{max-width:100%;max-height:280px;object-fit:contain}
+.oi-mock-question textarea{width:100%;resize:vertical}
+.oi-mock-question button,.oi-mock-history button{justify-self:start;padding:8px 13px;border:1px solid var(--oi-line);border-radius:8px;background:rgba(255,255,255,.06);color:var(--oi-text);cursor:pointer}
+.oi-mock-history{display:grid;gap:10px;margin-top:10px}
+.oi-mock-history>div{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding:12px;border:1px solid var(--oi-line);border-radius:9px}
+
+
+.oi-mock-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.oi-mock-mode button{display:grid;gap:7px;text-align:left;padding:17px;border:1px solid var(--oi-line);border-radius:12px;background:rgba(255,255,255,.035);color:var(--oi-text);cursor:pointer}
+.oi-mock-mode button.is-active{border-color:var(--oi-accent);background:rgba(169,139,255,.12);box-shadow:inset 0 0 0 1px rgba(169,139,255,.18)}
+.oi-mock-mode button strong{font-size:14px}
+.oi-mock-mode button span{color:var(--oi-muted);font-size:12px}
+.oi-mock-active-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border:1px solid var(--oi-line);border-radius:10px;background:rgba(255,255,255,.035)}
+.oi-mock-active-heading span{color:var(--oi-muted);font-size:12px}
+.oi-mock-history-item{display:grid;gap:10px;padding:14px;border:1px solid var(--oi-line);border-radius:12px}
+.oi-mock-history-main{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.oi-mock-history-main span{color:var(--oi-muted);font-size:12px}
+.oi-mock-day-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:9px;border-top:1px solid var(--oi-line);font-size:12px}
+.oi-mock-day-row button{padding:7px 11px;border:1px solid var(--oi-line);border-radius:8px;background:rgba(255,255,255,.06);color:var(--oi-text);cursor:pointer}
+@media(max-width:560px){.oi-mock-mode{grid-template-columns:1fr}.oi-mock-history-main{align-items:flex-start;flex-direction:column}}
