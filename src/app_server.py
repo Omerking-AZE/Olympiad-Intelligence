@@ -1143,6 +1143,12 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 for row in rows:
                     item = dict(row)
                     item["days"] = refresh_mock_contest_state(db, item["id"])
+                    refreshed = db.execute(
+                        "SELECT status, submitted_at FROM mock_contests WHERE id=?",
+                        (item["id"],),
+                    ).fetchone()
+                    item["status"] = refreshed["status"]
+                    item["submitted_at"] = refreshed["submitted_at"]
                     contests.append(item)
             self.send_json(200, {"ok": True, "contests": contests})
             return
@@ -2091,8 +2097,14 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     (user_id,),
                 ).fetchone()
                 if active:
-                    self.send_json(409, {"ok": False, "error": "Finish your current mock exam before starting another."})
-                    return
+                    refresh_mock_contest_state(db, active["id"])
+                    active_status = db.execute(
+                        "SELECT status FROM mock_contests WHERE id=?",
+                        (active["id"],),
+                    ).fetchone()
+                    if active_status and active_status["status"] == "in_progress":
+                        self.send_json(409, {"ok": False, "error": "Finish your current mock exam before starting another."})
+                        return
                 problem_rows = db.execute(
                     """
                     SELECT problem_id, title, competition, domain, problem_type, topics_json,
