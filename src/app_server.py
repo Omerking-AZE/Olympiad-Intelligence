@@ -1285,7 +1285,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 ).fetchone()[0]
                 rows = db.execute(
                     """
-                    SELECT s.id, s.name, s.description, s.user_id, u.display_name AS creator_name,
+                    SELECT s.id, s.name, s.description, u.display_name AS creator_name,
                            s.published_at, COUNT(DISTINCT i.id) AS problem_count,
                            COUNT(DISTINCT l.user_id) AS likes_count,
                            AVG(p.difficulty_score) AS average_difficulty,
@@ -1329,7 +1329,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 with connect() as db:
                     collection = db.execute(
                         """
-                        SELECT s.id, s.name, s.description, s.user_id, s.published_at,
+                        SELECT s.id, s.name, s.description, s.published_at,
                                u.display_name AS creator_name,
                                COUNT(DISTINCT i.id) AS problem_count,
                                COUNT(DISTINCT l.user_id) AS likes_count,
@@ -3672,7 +3672,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     (report["collection_owner_user_id"],),
                 ).fetchone() is not None
                 if action == "hide":
-                    db.execute(
+                    cursor = db.execute(
                         """
                         UPDATE problem_sets
                         SET visibility='hidden', moderation_status='hidden', moderated_at=?
@@ -3680,16 +3680,16 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         """,
                         (now_iso(), report["collection_id"], report["collection_owner_user_id"]),
                     )
-                    if owner_exists:
+                    if cursor.rowcount > 0 and owner_exists:
                         moderation = record_collection_moderation_strike(
                             db, report["collection_owner_user_id"], report["collection_id"], "hidden", admin_id,
                         )
                 elif action == "delete":
-                    db.execute(
+                    cursor = db.execute(
                         "DELETE FROM problem_sets WHERE id=? AND user_id=?",
                         (report["collection_id"], report["collection_owner_user_id"]),
                     )
-                    if owner_exists:
+                    if cursor.rowcount > 0 and owner_exists:
                         moderation = record_collection_moderation_strike(
                             db, report["collection_owner_user_id"], report["collection_id"], "deleted", admin_id,
                         )
