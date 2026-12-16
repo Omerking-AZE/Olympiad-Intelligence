@@ -2213,14 +2213,15 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 return
             try:
                 contest_id = int(payload.get("contest_id"))
+                day_number = int(payload.get("day_number"))
             except (TypeError, ValueError):
-                self.send_json(400, {"ok": False, "error": "A valid contest ID is required."})
+                self.send_json(400, {"ok": False, "error": "A valid contest and day are required."})
                 return
             problem_id = str(payload.get("problem_id", "")).strip()
             solution = payload.get("solution_text", "")
             images = payload.get("images", [])
-            if not problem_id or not isinstance(solution, str) or len(solution) > 30000:
-                self.send_json(400, {"ok": False, "error": "Check the problem and solution text."})
+            if day_number not in (1, 2) or not problem_id or not isinstance(solution, str) or len(solution) > 30000:
+                self.send_json(400, {"ok": False, "error": "Check the exam day, problem, and solution text."})
                 return
             if not isinstance(images, list) or len(images) > 3:
                 self.send_json(400, {"ok": False, "error": "Upload no more than three images per answer."})
@@ -2243,53 +2244,80 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     return
             with connect() as db:
                 contest = db.execute(
-                    "SELECT status, deadline_at FROM mock_contests WHERE id=? AND user_id=?",
+                    "SELECT status FROM mock_contests WHERE id=? AND user_id=?",
                     (contest_id, user_id),
                 ).fetchone()
                 if not contest:
-                    self.send_json(404, {"ok": False, "error": "Mock contest not found."})
+                    self.send_json(404, {"ok": False, "error": "Mock exam not found."})
                     return
-                if contest["status"] != "in_progress" or datetime.now(timezone.utc) >= datetime.fromisoformat(contest["deadline_at"]):
-                    db.execute("UPDATE mock_contests SET status='expired' WHERE id=? AND status='in_progress'", (contest_id,))
-                    self.send_json(409, {"ok": False, "error": "This mock contest has ended."})
+                days = refresh_mock_contest_state(db, contest_id)
+                day = next((item for item in days if item["day_number"] == day_number), None)
+                if not day or day["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This exam day is not active."})
                     return
                 cursor = db.execute(
-                    "UPDATE mock_contest_answers SET solution_text=?, images_json=? WHERE contest_id=? AND user_id=? AND problem_id=?",
-                    (solution, json.dumps(images), contest_id, user_id, problem_id),
+                    """
+                    UPDATE mock_contest_answers
+                    SET solution_text=?, images_json=?
+                    WHERE contest_id=? AND user_id=? AND day_number=? AND problem_id=?
+                    """,
+                    (solution, json.dumps(images), contest_id, user_id, day_number, problem_id),
                 )
                 if cursor.rowcount == 0:
-                    self.send_json(404, {"ok": False, "error": "Question not found in this contest."})
+                    self.send_json(404, {"ok": False, "error": "Question not found in this exam day."})
                     return
             self.send_json(200, {"ok": True})
             return
 
-        if path == "/api/mock-contests/submit":
+        if path == "/api/mock-contests/submit-day":
             user_id = self.require_user()
             if user_id is None:
                 return
             try:
                 contest_id = int(payload.get("contest_id"))
+                day_number = int(payload.get("day_number"))
             except (TypeError, ValueError):
-                self.send_json(400, {"ok": False, "error": "A valid contest ID is required."})
+                self.send_json(400, {"ok": False, "error": "A valid contest and day are required."})
+                return
+            if day_number not in (1, 2):
+                self.send_json(400, {"ok": False, "error": "Choose Day 1 or Day 2."})
                 return
             with connect() as db:
-                contest = db.execute("SELECT status, deadline_at FROM mock_contests WHERE id=? AND user_id=?", (contest_id, user_id)).fetchone()
+                contest = db.execute(
+                    "SELECT status FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
                 if not contest:
-                    self.send_json(404, {"ok": False, "error": "Mock contest not found."})
+                    self.send_json(404, {"ok": False, "error": "Mock exam not found."})
                     return
                 if contest["status"] != "in_progress":
-                    self.send_json(409, {"ok": False, "error": "This contest has already ended."})
+                    self.send_json(409, {"ok": False, "error": "This mock exam has already ended."})
                     return
-                if datetime.now(timezone.utc) >= datetime.fromisoformat(contest["deadline_at"]):
-                    db.execute(
-                        "UPDATE mock_contests SET status='expired', submitted_at=? WHERE id=? AND user_id=?",
-                        (now_iso(), contest_id, user_id),
-                    )
-                    self.send_json(409, {"ok": False, "error": "Time is up. Your contest has been marked expired for review."})
+                days = refresh_mock_contest_state(db, contest_id)
+                day = next((item for item in days if item["day_number"] == day_number), None)
+                if not day or day["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This exam day is not active."})
                     return
-                db.execute("UPDATE mock_contests SET status='submitted', submitted_at=? WHERE id=? AND user_id=?", (now_iso(), contest_id, user_id))
-                record_activity(db, user_id, "mock_contest.submitted", {"contest_id": contest_id})
-            self.send_json(200, {"ok": True, "status": "submitted"})
+                db.execute(
+                    """
+                    UPDATE mock_contest_days SET status='submitted', submitted_at=?
+                    WHERE contest_id=? AND day_number=? AND status='in_progress'
+                    """,
+                    (now_iso(), contest_id, day_number),
+                )
+                days = refresh_mock_contest_state(db, contest_id)
+                current = db.execute(
+                    "SELECT status FROM mock_contests WHERE id=?",
+                    (contest_id,),
+                ).fetchone()
+                record_activity(db, user_id, "mock_contest.day_submitted", {
+                    "contest_id": contest_id, "day_number": day_number,
+                    "exam_status": current["status"],
+                })
+            self.send_json(200, {
+                "ok": True, "day_status": "submitted", "exam_status": current["status"],
+                "days": days,
+            })
             return
 
         if path == "/api/admin/mock-contests/submissions":
