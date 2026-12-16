@@ -743,24 +743,33 @@ function MockContestCard() {
     setError("");
     try {
       for (const question of active.questions) {
-        await api("/api/mock-contests/save-answer", {
-          method: "POST",
-          body: JSON.stringify({
-            contest_id: active.contest_id,
-            day_number: active.day_number,
-            problem_id: question.problem_id,
-            solution_text: answers[question.problem_id] || "",
-            images: [],
-          }),
-        });
+        try {
+          await api("/api/mock-contests/save-answer", {
+            method: "POST",
+            body: JSON.stringify({
+              contest_id: active.contest_id,
+              day_number: active.day_number,
+              problem_id: question.problem_id,
+              solution_text: answers[question.problem_id] || "",
+              images: [],
+            }),
+          });
+        } catch (reason) {
+          const message = reason instanceof Error ? reason.message : "";
+          if (message.includes("This exam day is not active") || message.includes("This mock contest has ended")) {
+            break;
+          }
+          throw reason;
+        }
       }
-      await api("/api/mock-contests/submit-day", {
+      const submission = await api<{ day_status: string }>("/api/mock-contests/submit-day", {
         method: "POST",
         body: JSON.stringify({ contest_id: active.contest_id, day_number: active.day_number }),
       });
       setActive(null);
       setAnswers({});
       setRemaining("");
+      if (submission.day_status === "expired") setError("Time is up. This exam day has been marked as expired.");
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not submit this exam day.");
