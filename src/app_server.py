@@ -2328,24 +2328,45 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 rows = db.execute(
                     """
                     SELECT c.id, c.user_id, u.display_name, c.problem_ids_json, c.status,
-                           c.duration_minutes, c.problem_count, c.started_at, c.submitted_at
+                           c.duration_minutes, c.problem_count, c.exam_days, c.started_at, c.submitted_at
                     FROM mock_contests c JOIN users u ON u.id=c.user_id
-                    WHERE c.status IN ('submitted', 'expired')
+                    WHERE c.status='submitted'
                     ORDER BY c.submitted_at ASC
                     LIMIT 100
                     """
                 ).fetchall()
                 result = []
                 for row in rows:
-                    ids = json.loads(row["problem_ids_json"])
-                    placeholders = ",".join("?" for _ in ids)
+                    days = db.execute(
+                        """
+                        SELECT day_number, status, started_at, deadline_at, submitted_at
+                        FROM mock_contest_days WHERE contest_id=? ORDER BY day_number
+                        """,
+                        (row["id"],),
+                    ).fetchall()
                     answers = db.execute(
-                        f"SELECT problem_id, solution_text, images_json FROM mock_contest_answers WHERE contest_id=? AND user_id=?",
+                        """
+                        SELECT a.problem_id, a.day_number, a.solution_text, a.images_json,
+                               p.title, p.competition, p.domain, p.problem_text_en,
+                               p.problem_text_original, p.images_json AS problem_images,
+                               p.difficulty_score
+                        FROM mock_contest_answers a
+                        JOIN problems p ON p.problem_id=a.problem_id
+                        WHERE a.contest_id=? AND a.user_id=?
+                        ORDER BY a.day_number, a.id
+                        """,
                         (row["id"], row["user_id"]),
                     ).fetchall()
-                    result.append({**dict(row), "problem_ids": ids, "answers": [
-                        {**dict(answer), "images": json.loads(answer["images_json"] or "[]")} for answer in answers
-                    ]})
+                    result.append({
+                        **dict(row),
+                        "problem_ids": json.loads(row["problem_ids_json"]),
+                        "days": [dict(day) for day in days],
+                        "answers": [{
+                            **dict(answer),
+                            "images": json.loads(answer["images_json"] or "[]"),
+                            "problem_images": json.loads(answer["problem_images"] or "[]"),
+                        } for answer in answers],
+                    })
             self.send_json(200, {"ok": True, "submissions": result})
             return
 
@@ -2355,36 +2376,70 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 return
             try:
                 contest_id = int(payload.get("contest_id"))
-                results = payload.get("results")
+                scores = payload.get("scores")
             except (TypeError, ValueError):
                 self.send_json(400, {"ok": False, "error": "A valid contest ID is required."})
                 return
-            if not isinstance(results, dict):
-                self.send_json(400, {"ok": False, "error": "Provide an assessment for each question."})
+            if not isinstance(scores, dict):
+                self.send_json(400, {"ok": False, "error": "Provide a 0–7 score for every problem."})
                 return
             with connect() as db:
-                contest = db.execute("SELECT user_id, problem_ids_json, status FROM mock_contests WHERE id=?", (contest_id,)).fetchone()
-                if not contest or contest["status"] not in ("submitted", "expired"):
-                    self.send_json(404, {"ok": False, "error": "Submittable mock contest not found."})
+                contest = db.execute(
+                    "SELECT user_id, problem_ids_json, status, problem_count FROM mock_contests WHERE id=?",
+                    (contest_id,),
+                ).fetchone()
+                if not contest or contest["status"] != "submitted":
+                    self.send_json(404, {"ok": False, "error": "Submitted mock exam not found."})
                     return
-                ids = json.loads(contest["problem_ids_json"])
+                problem_ids = json.loads(contest["problem_ids_json"])
                 try:
-                    score = mock_contest_score(ids, results)
-                except ValueError:
-                    self.send_json(400, {"ok": False, "error": "Mark every answer correct or incorrect."})
+                    total_score = mock_contest_score(problem_ids, scores)
+                except ValueError as error:
+                    self.send_json(400, {"ok": False, "error": str(error)})
                     return
-                for problem_id in ids:
+                now = now_iso()
+                for problem_id in problem_ids:
                     db.execute(
-                        "UPDATE mock_contest_answers SET is_correct=?, assessed_at=? WHERE contest_id=? AND problem_id=?",
-                        (1 if results[problem_id] else 0, now_iso(), contest_id, problem_id),
+                        """
+                        UPDATE mock_contest_answers
+                        SET score=?, is_correct=?, assessed_at=?
+                        WHERE contest_id=? AND problem_id=?
+                        """,
+                        (
+                            scores[problem_id],
+                            1 if scores[problem_id] == 7 else 0,
+                            now,
+                            contest_id,
+                            problem_id,
+                        ),
                     )
                 db.execute(
-                    "UPDATE mock_contests SET status='evaluated', score=?, results_json=?, assessed_at=?, assessed_by=? WHERE id=?",
-                    (score, json.dumps(results), now_iso(), admin_id, contest_id),
+                    """
+                    UPDATE mock_contest_days SET status='evaluated', assessed_at=?
+                    WHERE contest_id=? AND status IN ('submitted', 'expired')
+                    """,
+                    (now, contest_id),
                 )
-                record_admin_audit(db, admin_id, "mock_contest.assessed", "mock_contest", contest_id, {"score": score})
-                record_activity(db, contest["user_id"], "mock_contest.evaluated", {"contest_id": contest_id, "score": score})
-            self.send_json(200, {"ok": True, "contest_id": contest_id, "score": score})
+                db.execute(
+                    """
+                    UPDATE mock_contests
+                    SET status='evaluated', score=?, results_json=?, assessed_at=?, assessed_by=?
+                    WHERE id=?
+                    """,
+                    (total_score, json.dumps(scores), now, admin_id, contest_id),
+                )
+                record_admin_audit(
+                    db, admin_id, "mock_contest.assessed", "mock_contest", contest_id,
+                    {"score": total_score, "maximum": int(contest["problem_count"]) * 7},
+                )
+                record_activity(db, contest["user_id"], "mock_contest.evaluated", {
+                    "contest_id": contest_id, "score": total_score,
+                    "maximum": int(contest["problem_count"]) * 7,
+                })
+            self.send_json(200, {
+                "ok": True, "contest_id": contest_id,
+                "score": total_score, "maximum_score": int(contest["problem_count"]) * 7,
+            })
             return
 
         if path == "/api/admin/weekly-challenge/assess":
