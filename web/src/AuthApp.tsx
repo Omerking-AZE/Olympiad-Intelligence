@@ -1279,18 +1279,25 @@ function CommunityCollectionsPage({ onOpenMySets }: { onOpenMySets: () => void }
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
 
-  async function loadCollections(filters?: { query: string; topic: string; competition: string; difficulty: string; sort: string }) {
-    const current = filters || { query, topic, competition, difficulty, sort };
-    const params = new URLSearchParams({ q: current.query, topic: current.topic, competition: current.competition, difficulty: current.difficulty, sort: current.sort });
+  async function loadCollections(filters?: { query: string; topic: string; competition: string; difficulty: string; sort: string; page: number }) {
+    const current = filters || { query, topic, competition, difficulty, sort, page };
+    const params = new URLSearchParams({
+      q: current.query, topic: current.topic, competition: current.competition,
+      difficulty: current.difficulty, sort: current.sort, page: String(current.page),
+    });
     setLoading(true);
     setError("");
     try {
-      const result = await api<{ collections: PublicCollectionSummary[]; total: number }>(
+      const result = await api<{ collections: PublicCollectionSummary[]; total: number; page: number; pages: number }>(
         "/api/community-collections?" + params.toString()
       );
       setCollections(result.collections);
       setTotal(result.total);
+      setPage(result.page);
+      setPages(result.pages);
       setSelected(null);
     } catch (reason) {
       setError(reason instanceof Error ? t(reason.message) : t("Community collections could not be loaded."));
@@ -1301,11 +1308,13 @@ function CommunityCollectionsPage({ onOpenMySets }: { onOpenMySets: () => void }
 
   useEffect(() => {
     let mounted = true;
-    api<{ collections: PublicCollectionSummary[]; total: number }>("/api/community-collections")
+    api<{ collections: PublicCollectionSummary[]; total: number; page: number; pages: number }>("/api/community-collections")
       .then((result) => {
         if (!mounted) return;
         setCollections(result.collections);
         setTotal(result.total);
+        setPage(result.page);
+        setPages(result.pages);
       })
       .catch((reason) => {
         if (mounted) setError(reason instanceof Error ? t(reason.message) : t("Community collections could not be loaded."));
@@ -1418,7 +1427,7 @@ function CommunityCollectionsPage({ onOpenMySets }: { onOpenMySets: () => void }
         <div className="oi-problem-count"><strong>{total}</strong><span>{t("PUBLIC COLLECTIONS")}</span></div>
       </div>
 
-      <form className="oi-panel oi-community-filters" onSubmit={(event) => { event.preventDefault(); void loadCollections({ query, topic, competition, difficulty, sort }); }}>
+      <form className="oi-panel oi-community-filters" onSubmit={(event) => { event.preventDefault(); void loadCollections({ query, topic, competition, difficulty, sort, page: 1 }); }}>
         <label>{t("Search collections")}<input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={120} placeholder={t("Search by title, description or problem…")} /></label>
         <label>{t("Topic")}<input value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={80} placeholder={t("Any topic")} /></label>
         <label>{t("Competition")}<input value={competition} onChange={(event) => setCompetition(event.target.value)} maxLength={100} placeholder={t("Any competition")} /></label>
@@ -1432,6 +1441,13 @@ function CommunityCollectionsPage({ onOpenMySets }: { onOpenMySets: () => void }
       <div className="oi-community-grid">
         {loading ? <p className="oi-custom-state">{t("Loading…")}</p> : collections.length === 0 ? <div className="oi-empty-bank"><span>∑</span><strong>{t("No public collections match these filters.")}</strong><p>{t("Try a broader search or a different filter.")}</p></div> : collectionCards}
       </div>
+      {!loading && pages > 1 && <div className="oi-community-pagination">
+        <span>{t("Page")} {page} / {pages} · {total.toLocaleString()} {t("PUBLIC COLLECTIONS")}</span>
+        <div>
+          <button type="button" disabled={page <= 1} onClick={() => void loadCollections({ query, topic, competition, difficulty, sort, page: page - 1 })}>{t("Previous")}</button>
+          <button type="button" disabled={page >= pages} onClick={() => void loadCollections({ query, topic, competition, difficulty, sort, page: page + 1 })}>{t("Next")}</button>
+        </div>
+      </div>}
 
       {detailLoading && <article className="oi-panel oi-community-detail"><p>{t("Loading…")}</p></article>}
       {selected && (
