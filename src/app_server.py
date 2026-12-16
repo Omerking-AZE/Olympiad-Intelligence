@@ -2004,6 +2004,13 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 if contest["status"] != "in_progress":
                     self.send_json(409, {"ok": False, "error": "This contest has already ended."})
                     return
+                if datetime.now(timezone.utc) >= datetime.fromisoformat(contest["deadline_at"]):
+                    db.execute(
+                        "UPDATE mock_contests SET status='expired', submitted_at=? WHERE id=? AND user_id=?",
+                        (now_iso(), contest_id, user_id),
+                    )
+                    self.send_json(409, {"ok": False, "error": "Time is up. Your contest has been marked expired for review."})
+                    return
                 db.execute("UPDATE mock_contests SET status='submitted', submitted_at=? WHERE id=? AND user_id=?", (now_iso(), contest_id, user_id))
                 record_activity(db, user_id, "mock_contest.submitted", {"contest_id": contest_id})
             self.send_json(200, {"ok": True, "status": "submitted"})
