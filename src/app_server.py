@@ -1416,7 +1416,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 rows = db.execute(
                     """
                     SELECT s.id, s.name, s.description, s.created_at, s.updated_at,
-                           COUNT(i.id) AS items_count
+                           s.visibility, s.published_at, COUNT(i.id) AS items_count
                     FROM problem_sets s
                     LEFT JOIN problem_set_items i ON i.set_id=s.id
                     WHERE s.user_id=?
@@ -1474,7 +1474,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 with connect() as db:
                     problem_set = db.execute(
                         """
-                        SELECT id, name, description, created_at, updated_at
+                        SELECT id, name, description, created_at, updated_at, visibility, published_at
                         FROM problem_sets WHERE id=? AND user_id=?
                         """,
                         (set_id, user_id),
