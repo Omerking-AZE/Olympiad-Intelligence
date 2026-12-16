@@ -559,28 +559,321 @@ async function prepareAvatar(file: File): Promise<string> {
   }
 }
 
-type MockContestSummary = { id:number; duration_minutes:number; problem_count:number; status:string; started_at:string; deadline_at:string; submitted_at:string|null; assessed_at:string|null; score:number|null };
+type MockContestDay = {
+  day_number: number;
+  status: "not_started" | "in_progress" | "submitted" | "expired" | "evaluated";
+  started_at: string | null;
+  deadline_at: string | null;
+  submitted_at: string | null;
+};
+type MockContestSummary = {
+  id: number;
+  duration_minutes: number;
+  problem_count: number;
+  exam_days: number;
+  status: string;
+  started_at: string;
+  submitted_at: string | null;
+  assessed_at: string | null;
+  score: number | null;
+  days: MockContestDay[];
+};
+type MockQuestion = {
+  problem_id: string;
+  title: string;
+  competition: string | null;
+  domain: string;
+  problem_text: string;
+  images: string[];
+  difficulty_score: number;
+  source_booklet: string | null;
+  solution_text: string;
+  solution_images: string[];
+  score: number | null;
+};
+type ActiveMockDay = {
+  contest_id: number;
+  day_number: number;
+  exam_days: number;
+  deadline_at: string;
+  questions: MockQuestion[];
+};
+
+function countdownFor(deadline: string) {
+  const seconds = Math.max(0, Math.floor((Date.parse(deadline) - Date.now()) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  return [hours, minutes, secs].map((value) => String(value).padStart(2, "0")).join(":");
+}
+
 function MockContestCard() {
   const { t } = useLanguage();
-  const [contests,setContests]=useState<MockContestSummary[]>([]);
-  const [duration,setDuration]=useState(60);
-  const [count,setCount]=useState(5);
-  const [active,setActive]=useState<{id:number;deadline_at:string;questions:{problem_id:string;title:string;domain:string;problem_text:string;images:string[];solution_text:string;solution_images:string[]}[]}|null>(null);
-  const [answers,setAnswers]=useState<Record<string,string>>({});
-  const [remaining,setRemaining]=useState("");
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState("");
-  const refresh=useCallback(async()=>{try{const r=await api<{contests:MockContestSummary[]}>("/api/mock-contests");setContests(r.contests);}catch(e){setError(e instanceof Error?e.message:"Mock contests unavailable.");}},[]);
-  useEffect(()=>{void refresh();},[refresh]);
-  useEffect(()=>{if(!active)return;const tick=()=>{const s=Math.max(0,Math.floor((Date.parse(active.deadline_at)-Date.now())/1000));setRemaining([Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(x=>String(x).padStart(2,"0")).join(":"));if(s===0){setError("Time is up. Submit your contest.");}};tick();const id=window.setInterval(tick,1000);return()=>window.clearInterval(id);},[active]);
-  async function start(){setBusy(true);setError("");try{const r=await api<{contest_id:number;deadline_at:string}>("/api/mock-contests/start",{method:"POST",body:JSON.stringify({duration_minutes:duration,problem_count:count})});await open(r.contest_id,r.deadline_at);await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not start contest.");}finally{setBusy(false);}}
-  async function open(id:number,deadline?:string){setBusy(true);try{const r=await api<{contest:{deadline_at:string;status:string};questions:NonNullable<typeof active>["questions"]}>("/api/mock-contests/"+id+"/questions");if(r.contest.status!=="in_progress"){setError("This contest is no longer active.");return;}setActive({id,deadline_at:deadline||r.contest.deadline_at,questions:r.questions});setAnswers(Object.fromEntries(r.questions.map(q=>[q.problem_id,q.solution_text||""])));}catch(e){setError(e instanceof Error?e.message:"Could not open contest.");}finally{setBusy(false);}}
-  async function save(problemId:string){if(!active)return;setBusy(true);try{await api("/api/mock-contests/save-answer",{method:"POST",body:JSON.stringify({contest_id:active.id,problem_id:problemId,solution_text:answers[problemId]||"",images:[]})});}catch(e){setError(e instanceof Error?e.message:"Could not save answer.");}finally{setBusy(false);}}
-  async function submit(){if(!active)return;if(!window.confirm("Submit this mock contest? You will not be able to edit it afterwards."))return;setBusy(true);try{for(const q of active.questions)await api("/api/mock-contests/save-answer",{method:"POST",body:JSON.stringify({contest_id:active.id,problem_id:q.problem_id,solution_text:answers[q.problem_id]||"",images:[]})});await api("/api/mock-contests/submit",{method:"POST",body:JSON.stringify({contest_id:active.id})});setActive(null);await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not submit contest.");}finally{setBusy(false);}}
-  return <section className="oi-panel oi-mock-card"><div className="oi-panel-heading"><div><span className="oi-eyebrow">{t("EXAM PRACTICE")}</span><h2>{t("Mock Contests")}</h2></div><span className="oi-weekly-countdown">{active?remaining:t("Timed practice")}</span></div>
-    {active?<><p>{t("Your answers are private and will be reviewed after submission.")}</p>{active.questions.map((q,i)=><article className="oi-mock-question" key={q.problem_id}><span className="oi-eyebrow">{t("QUESTION")} {i+1} · {t(q.domain)}</span><h3>{q.title}</h3><ProblemText text={q.problem_text}/>{q.images.map((src,j)=><img key={j} src={src} alt={t("Problem illustration")} />)}<textarea rows={6} value={answers[q.problem_id]||""} onChange={e=>setAnswers(v=>({...v,[q.problem_id]:e.target.value}))} placeholder={t("Write your proof or solution…")}/><button type="button" disabled={busy} onClick={()=>void save(q.problem_id)}>{t("Save answer")}</button></article>)}<button className="oi-primary-cta" type="button" disabled={busy} onClick={()=>void submit()}>{t("Submit mock contest")}</button></>:<><p>{t("Create a timed olympiad-style session with randomly selected problems. Your result is recorded only after review.")}</p><div className="oi-mock-settings"><label>{t("Duration")}<select value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value={30}>30 {t("minutes")}</option><option value={60}>60 {t("minutes")}</option><option value={90}>90 {t("minutes")}</option></select></label><label>{t("Problems")}<select value={count} onChange={e=>setCount(Number(e.target.value))}><option value={5}>5</option><option value={10}>10</option><option value={15}>15</option></select></label></div><button className="oi-primary-cta" type="button" disabled={busy} onClick={()=>void start()}>{t("Start mock contest")}</button>{contests.length>0&&<div className="oi-mock-history"><h3>{t("Recent mock contests")}</h3>{contests.map(x=><div key={x.id}><span>#{x.id} · {x.problem_count} {t("problems")} · {x.duration_minutes} min</span><b>{x.status==="evaluated"?x.score+"/10":t(x.status)}</b>{x.status==="in_progress"&&<button type="button" onClick={()=>void open(x.id)}> {t("Resume")} </button>}</div>)}</div>}</>}
-    {error&&<p className="oi-daily-error">{t(error)}</p>}
-  </section>;
+  const [contests, setContests] = useState<MockContestSummary[]>([]);
+  const [examDays, setExamDays] = useState(1);
+  const [active, setActive] = useState<ActiveMockDay | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [remaining, setRemaining] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    try {
+      const result = await api<{ contests: MockContestSummary[] }>("/api/mock-contests");
+      setContests(result.contests);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Mock exam history could not be loaded.");
+    }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    api<{ contests: MockContestSummary[] }>("/api/mock-contests")
+      .then((result) => {
+        if (mounted) setContests(result.contests);
+      })
+      .catch((reason) => {
+        if (mounted) setError(reason instanceof Error ? reason.message : "Mock exam history could not be loaded.");
+      });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const interval = window.setInterval(() => {
+      const label = countdownFor(active.deadline_at);
+      setRemaining(label);
+      if (label === "00:00:00") setError("Time is up. Submit this exam day.");
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [active]);
+
+  async function openDay(contestId: number, dayNumber: number, examDayCount: number) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{
+        contest: { status: string; exam_days: number };
+        day: MockContestDay;
+        questions: MockQuestion[];
+      }>("/api/mock-contests/" + contestId + "/questions?day=" + dayNumber);
+      if (result.day.status !== "in_progress" || !result.day.deadline_at) {
+        setError("Start this exam day before opening its questions.");
+        return;
+      }
+      setActive({
+        contest_id: contestId,
+        day_number: dayNumber,
+        exam_days: examDayCount,
+        deadline_at: result.day.deadline_at,
+        questions: result.questions,
+      });
+      setAnswers(Object.fromEntries(result.questions.map((question) => [
+        question.problem_id,
+        question.solution_text || "",
+      ])));
+      setRemaining(countdownFor(result.day.deadline_at));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not open this exam day.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startExam() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ contest_id: number; exam_days: number }>("/api/mock-contests/start", {
+        method: "POST",
+        body: JSON.stringify({ exam_days: examDays }),
+      });
+      await openDay(result.contest_id, 1, result.exam_days);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not create the mock exam.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startDay(contestId: number, dayNumber: number, examDayCount: number) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/mock-contests/start-day", {
+        method: "POST",
+        body: JSON.stringify({ contest_id: contestId, day_number: dayNumber }),
+      });
+      await openDay(contestId, dayNumber, examDayCount);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not start this exam day.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveAnswer(problemId: string) {
+    if (!active) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/mock-contests/save-answer", {
+        method: "POST",
+        body: JSON.stringify({
+          contest_id: active.contest_id,
+          day_number: active.day_number,
+          problem_id: problemId,
+          solution_text: answers[problemId] || "",
+          images: [],
+        }),
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save this solution.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitDay() {
+    if (!active || busy) return;
+    if (!window.confirm("Submit Day " + active.day_number + "? You will not be able to edit its answers afterwards.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      for (const question of active.questions) {
+        await api("/api/mock-contests/save-answer", {
+          method: "POST",
+          body: JSON.stringify({
+            contest_id: active.contest_id,
+            day_number: active.day_number,
+            problem_id: question.problem_id,
+            solution_text: answers[question.problem_id] || "",
+            images: [],
+          }),
+        });
+      }
+      await api("/api/mock-contests/submit-day", {
+        method: "POST",
+        body: JSON.stringify({ contest_id: active.contest_id, day_number: active.day_number }),
+      });
+      setActive(null);
+      setAnswers({});
+      setRemaining("");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not submit this exam day.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="oi-panel oi-mock-card">
+      <div className="oi-panel-heading">
+        <div>
+          <span className="oi-eyebrow">{t("EXAM PRACTICE")}</span>
+          <h2>{t("Mock Contests")}</h2>
+        </div>
+        <span className="oi-weekly-countdown">{active ? remaining : t("4.5 hours per day")}</span>
+      </div>
+
+      {active ? (
+        <>
+          <div className="oi-mock-active-heading">
+            <strong>{t("Day")} {active.day_number} / {active.exam_days}</strong>
+            <span>{t("4 hours 30 minutes")} · {active.questions.length} {t("problems")}</span>
+          </div>
+          <p>{t("Write complete proofs. Your solutions stay private and are reviewed after the exam.")}</p>
+          {active.questions.map((question, index) => (
+            <article className="oi-mock-question" key={question.problem_id}>
+              <span className="oi-eyebrow">{t("QUESTION")} {index + 1} · {t(question.domain)}</span>
+              <h3>{question.title}</h3>
+              <ProblemText text={question.problem_text} />
+              {question.images.map((source, imageIndex) => (
+                <img key={imageIndex} src={source} alt={t("Problem illustration")} />
+              ))}
+              <textarea
+                rows={7}
+                value={answers[question.problem_id] || ""}
+                onChange={(event) => setAnswers((current) => ({ ...current, [question.problem_id]: event.target.value }))}
+                placeholder={t("Write your proof or solution…")}
+              />
+              <button type="button" disabled={busy} onClick={() => void saveAnswer(question.problem_id)}>
+                {t("Save answer")}
+              </button>
+            </article>
+          ))}
+          <button className="oi-primary-cta" type="button" disabled={busy} onClick={() => void submitDay()}>
+            {t("Submit Day")} {active.day_number}
+          </button>
+        </>
+      ) : (
+        <>
+          <p>{t("Choose a realistic olympiad-style mock exam. Every exam day has its own 4.5-hour timer.")}</p>
+          <div className="oi-mock-mode">
+            <button
+              type="button"
+              className={examDays === 1 ? "is-active" : ""}
+              aria-pressed={examDays === 1}
+              onClick={() => setExamDays(1)}
+            >
+              <strong>{t("One day")}</strong>
+              <span>4 {t("problems")} · 4.5 {t("hours")}</span>
+            </button>
+            <button
+              type="button"
+              className={examDays === 2 ? "is-active" : ""}
+              aria-pressed={examDays === 2}
+              onClick={() => setExamDays(2)}
+            >
+              <strong>{t("Two days")}</strong>
+              <span>3 + 3 {t("problems")} · 4.5 {t("hours each day")}</span>
+            </button>
+          </div>
+          <button className="oi-primary-cta" type="button" disabled={busy} onClick={() => void startExam()}>
+            {t("Create mock exam")}
+          </button>
+
+          {contests.length > 0 && (
+            <div className="oi-mock-history">
+              <h3>{t("Recent mock exams")}</h3>
+              {contests.map((contest) => (
+                <article className="oi-mock-history-item" key={contest.id}>
+                  <div className="oi-mock-history-main">
+                    <strong>#{contest.id} · {contest.exam_days === 1 ? t("One day") : t("Two days")}</strong>
+                    <span>{contest.problem_count} {t("problems")} · 4.5 {t("hours per day")}</span>
+                    <b>
+                      {contest.status === "evaluated"
+                        ? contest.score + " / " + (contest.problem_count * 7)
+                        : t(contest.status)}
+                    </b>
+                  </div>
+                  {contest.days.map((day) => (
+                    <div className="oi-mock-day-row" key={day.day_number}>
+                      <span>{t("Day")} {day.day_number}: {t(day.status)}</span>
+                      {contest.status === "in_progress" && day.status === "in_progress" && (
+                        <button type="button" disabled={busy} onClick={() => void openDay(contest.id, day.day_number, contest.exam_days)}>
+                          {t("Resume")}
+                        </button>
+                      )}
+                      {contest.status === "in_progress" && day.status === "not_started" && (
+                        <button type="button" disabled={busy} onClick={() => void startDay(contest.id, day.day_number, contest.exam_days)}>
+                          {t("Start Day")} {day.day_number}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {error && <p className="oi-daily-error">{t(error)}</p>}
+    </section>
+  );
 }
 
 function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onProblemBank: () => void }) {
