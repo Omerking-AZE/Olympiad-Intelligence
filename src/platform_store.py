@@ -444,6 +444,8 @@ def init_db():
                 ON problem_collection_reports(status, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_problem_collection_reports_owner
                 ON problem_collection_reports(collection_owner_user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_problem_collection_reports_reporter
+                ON problem_collection_reports(reporter_user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_collection_moderation_user_date
                 ON collection_moderation_events(user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_problem_set_items_order
