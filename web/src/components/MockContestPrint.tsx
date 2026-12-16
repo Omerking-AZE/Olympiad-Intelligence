@@ -72,14 +72,14 @@ export default function MockContestPrint({
         </main>
 
         <section className="oi-mock-print-answer-section">
-          <header className="oi-mock-print-header">
-            <p className="oi-mock-print-brand">{t("Olympiad Intelligence")}</p>
-            <h1>{t("Answer Sheet")}</h1>
-            <p>{t("Day")} {dayNumber} / {examDays}</p>
-            <p>{t("Student name")}: ______________________________________________</p>
-          </header>
           {questions.map((question, index) => (
             <article className="oi-mock-print-answer-page" key={question.problem_id}>
+              <header className="oi-mock-print-header oi-mock-print-answer-header">
+                <p className="oi-mock-print-brand">{t("Olympiad Intelligence")}</p>
+                <h1>{t("Answer Sheet")}</h1>
+                <p>{t("Day")} {dayNumber} / {examDays}</p>
+                <p>{t("Student name")}: ______________________________________________</p>
+              </header>
               <div className="oi-mock-print-question-heading">
                 <h2>{t("Question")} {index + 1}</h2>
                 <span>{t(question.domain)}</span>
