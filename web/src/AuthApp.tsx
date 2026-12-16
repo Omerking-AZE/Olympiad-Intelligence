@@ -559,6 +559,30 @@ async function prepareAvatar(file: File): Promise<string> {
   }
 }
 
+type MockContestSummary = { id:number; duration_minutes:number; problem_count:number; status:string; started_at:string; deadline_at:string; submitted_at:string|null; assessed_at:string|null; score:number|null };
+function MockContestCard() {
+  const { t } = useLanguage();
+  const [contests,setContests]=useState<MockContestSummary[]>([]);
+  const [duration,setDuration]=useState(60);
+  const [count,setCount]=useState(5);
+  const [active,setActive]=useState<{id:number;deadline_at:string;questions:{problem_id:string;title:string;domain:string;problem_text:string;images:string[];solution_text:string;solution_images:string[]}[]}|null>(null);
+  const [answers,setAnswers]=useState<Record<string,string>>({});
+  const [remaining,setRemaining]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const refresh=useCallback(async()=>{try{const r=await api<{contests:MockContestSummary[]}>("/api/mock-contests");setContests(r.contests);}catch(e){setError(e instanceof Error?e.message:"Mock contests unavailable.");}},[]);
+  useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{if(!active)return;const tick=()=>{const s=Math.max(0,Math.floor((Date.parse(active.deadline_at)-Date.now())/1000));setRemaining([Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(x=>String(x).padStart(2,"0")).join(":"));if(s===0){setError("Time is up. Submit your contest.");}};tick();const id=window.setInterval(tick,1000);return()=>window.clearInterval(id);},[active]);
+  async function start(){setBusy(true);setError("");try{const r=await api<{contest_id:number;deadline_at:string}>("/api/mock-contests/start",{method:"POST",body:JSON.stringify({duration_minutes:duration,problem_count:count})});await open(r.contest_id,r.deadline_at);await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not start contest.");}finally{setBusy(false);}}
+  async function open(id:number,deadline?:string){setBusy(true);try{const r=await api<{contest:{deadline_at:string;status:string};questions:NonNullable<typeof active>["questions"]}>("/api/mock-contests/"+id+"/questions");if(r.contest.status!=="in_progress"){setError("This contest is no longer active.");return;}setActive({id,deadline_at:deadline||r.contest.deadline_at,questions:r.questions});setAnswers(Object.fromEntries(r.questions.map(q=>[q.problem_id,q.solution_text||""])));}catch(e){setError(e instanceof Error?e.message:"Could not open contest.");}finally{setBusy(false);}}
+  async function save(problemId:string){if(!active)return;setBusy(true);try{await api("/api/mock-contests/save-answer",{method:"POST",body:JSON.stringify({contest_id:active.id,problem_id:problemId,solution_text:answers[problemId]||"",images:[]})});}catch(e){setError(e instanceof Error?e.message:"Could not save answer.");}finally{setBusy(false);}}
+  async function submit(){if(!active)return;if(!window.confirm("Submit this mock contest? You will not be able to edit it afterwards."))return;setBusy(true);try{for(const q of active.questions)await api("/api/mock-contests/save-answer",{method:"POST",body:JSON.stringify({contest_id:active.id,problem_id:q.problem_id,solution_text:answers[q.problem_id]||"",images:[]})});await api("/api/mock-contests/submit",{method:"POST",body:JSON.stringify({contest_id:active.id})});setActive(null);await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not submit contest.");}finally{setBusy(false);}}
+  return <section className="oi-panel oi-mock-card"><div className="oi-panel-heading"><div><span className="oi-eyebrow">{t("EXAM PRACTICE")}</span><h2>{t("Mock Contests")}</h2></div><span className="oi-weekly-countdown">{active?remaining:t("Timed practice")}</span></div>
+    {active?<><p>{t("Your answers are private and will be reviewed after submission.")}</p>{active.questions.map((q,i)=><article className="oi-mock-question" key={q.problem_id}><span className="oi-eyebrow">{t("QUESTION")} {i+1} · {t(q.domain)}</span><h3>{q.title}</h3><ProblemText text={q.problem_text}/>{q.images.map((src,j)=><img key={j} src={src} alt={t("Problem illustration")} />)}<textarea rows={6} value={answers[q.problem_id]||""} onChange={e=>setAnswers(v=>({...v,[q.problem_id]:e.target.value}))} placeholder={t("Write your proof or solution…")}/><button type="button" disabled={busy} onClick={()=>void save(q.problem_id)}>{t("Save answer")}</button></article>)}<button className="oi-primary-cta" type="button" disabled={busy} onClick={()=>void submit()}>{t("Submit mock contest")}</button></>:<><p>{t("Create a timed olympiad-style session with randomly selected problems. Your result is recorded only after review.")}</p><div className="oi-mock-settings"><label>{t("Duration")}<select value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value={30}>30 {t("minutes")}</option><option value={60}>60 {t("minutes")}</option><option value={90}>90 {t("minutes")}</option></select></label><label>{t("Problems")}<select value={count} onChange={e=>setCount(Number(e.target.value))}><option value={5}>5</option><option value={10}>10</option><option value={15}>15</option></select></label></div><button className="oi-primary-cta" type="button" disabled={busy} onClick={()=>void start()}>{t("Start mock contest")}</button>{contests.length>0&&<div className="oi-mock-history"><h3>{t("Recent mock contests")}</h3>{contests.map(x=><div key={x.id}><span>#{x.id} · {x.problem_count} {t("problems")} · {x.duration_minutes} min</span><b>{x.status==="evaluated"?x.score+"/10":t(x.status)}</b>{x.status==="in_progress"&&<button type="button" onClick={()=>void open(x.id)}> {t("Resume")} </button>}</div>)}</div>}</>}
+    {error&&<p className="oi-daily-error">{t(error)}</p>}
+  </section>;
+}
+
 function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onProblemBank: () => void }) {
   const { t } = useLanguage();
   const features = [
@@ -586,6 +610,7 @@ function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onPro
     <section className="oi-home-page">
       <DailyProblemCard />
       <WeeklyChallengeCard />
+      <MockContestCard />
       <div className="oi-home-hero oi-panel">
         <div className="oi-home-hero-copy">
           <span className="oi-home-kicker">{t("A focused space for mathematical growth")}</span>
