@@ -933,6 +933,87 @@ class PlatformHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": True, "week_start": week_start, "submissions": submissions})
             return
 
+        if path == "/api/mock-contests":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT id, duration_minutes, problem_count, status, started_at,
+                           deadline_at, submitted_at, assessed_at, score
+                    FROM mock_contests WHERE user_id=?
+                    ORDER BY created_at DESC LIMIT 30
+                    """,
+                    (user_id,),
+                ).fetchall()
+                contests = [dict(row) for row in rows]
+                for item in contests:
+                    if item["status"] == "in_progress" and datetime.now(timezone.utc) >= datetime.fromisoformat(item["deadline_at"]):
+                        db.execute(
+                            "UPDATE mock_contests SET status='expired', submitted_at=? WHERE id=? AND status='in_progress'",
+                            (now_iso(), item["id"]),
+                        )
+                        item["status"] = "expired"
+            self.send_json(200, {"ok": True, "contests": contests})
+            return
+
+        if path.startswith("/api/mock-contests/") and path.endswith("/questions"):
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(path.split("/")[4])
+            except (ValueError, IndexError):
+                self.send_json(400, {"ok": False, "error": "Invalid contest ID."})
+                return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT * FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock contest not found."})
+                    return
+                status = contest["status"]
+                if status == "in_progress" and datetime.now(timezone.utc) >= datetime.fromisoformat(contest["deadline_at"]):
+                    db.execute("UPDATE mock_contests SET status='expired', submitted_at=? WHERE id=?", (now_iso(), contest_id))
+                    status = "expired"
+                ids = json.loads(contest["problem_ids_json"])
+                placeholders = ",".join("?" for _ in ids)
+                rows = db.execute(
+                    f"SELECT problem_id, title, competition, domain, problem_text_en, problem_text_original, images_json, difficulty_score, source_booklet, booklet_source FROM problems WHERE problem_id IN ({placeholders})",
+                    tuple(ids),
+                ).fetchall()
+                by_id = {row["problem_id"]: row for row in rows}
+                answers = db.execute(
+                    "SELECT problem_id, solution_text, images_json, is_correct FROM mock_contest_answers WHERE contest_id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchall()
+                answer_map = {row["problem_id"]: row for row in answers}
+                questions = []
+                for problem_id in ids:
+                    row = by_id.get(problem_id)
+                    if not row:
+                        continue
+                    answer = answer_map.get(problem_id)
+                    questions.append({
+                        "problem_id": problem_id, "title": row["title"], "competition": row["competition"],
+                        "domain": row["domain"], "problem_text": row["problem_text_en"] or row["problem_text_original"] or "",
+                        "images": json.loads(row["images_json"] or "[]"), "difficulty_score": row["difficulty_score"],
+                        "source_booklet": row["source_booklet"] or row["booklet_source"],
+                        "solution_text": answer["solution_text"] if answer and status == "in_progress" else "",
+                        "solution_images": json.loads(answer["images_json"] or "[]") if answer and status == "in_progress" else [],
+                        "is_correct": answer["is_correct"] if answer and status == "evaluated" else None,
+                    })
+            self.send_json(200, {
+                "ok": True, "contest": {key: contest[key] for key in (
+                    "id", "duration_minutes", "problem_count", "status", "started_at",
+                    "deadline_at", "submitted_at", "assessed_at", "score"
+                )}, "questions": questions,
+            })
+            return
+
         if path == "/api/weekly-challenge":
             now = datetime.now(timezone.utc)
             week_start, week_end = weekly_period(now)
@@ -1787,10 +1868,200 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path == "/api/weekly-challenge/submit" else MAX_BODY_BYTES
+            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path in {"/api/weekly-challenge/submit", "/api/mock-contests/save-answer"} else MAX_BODY_BYTES
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/mock-contests/start":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            duration = payload.get("duration_minutes")
+            count = payload.get("problem_count")
+            if isinstance(duration, bool) or duration not in (30, 60, 90) or isinstance(count, bool) or count not in (5, 10, 15):
+                self.send_json(400, {"ok": False, "error": "Choose a supported duration and problem count."})
+                return
+            with connect() as db:
+                active = db.execute(
+                    "SELECT id FROM mock_contests WHERE user_id=? AND status='in_progress'",
+                    (user_id,),
+                ).fetchone()
+                if active:
+                    self.send_json(409, {"ok": False, "error": "Finish or submit your active mock contest first."})
+                    return
+                rows = db.execute(
+                    "SELECT problem_id FROM problems ORDER BY RANDOM() LIMIT ?",
+                    (count,),
+                ).fetchall()
+                if len(rows) != count:
+                    self.send_json(503, {"ok": False, "error": "There are not enough problems to create this contest."})
+                    return
+                ids = [row["problem_id"] for row in rows]
+                started = datetime.now(timezone.utc)
+                deadline = started + timedelta(minutes=duration)
+                cursor = db.execute(
+                    """
+                    INSERT INTO mock_contests(
+                        user_id, duration_minutes, problem_count, problem_ids_json,
+                        status, started_at, deadline_at, created_at
+                    ) VALUES (?, ?, ?, ?, 'in_progress', ?, ?, ?)
+                    """,
+                    (user_id, duration, count, json.dumps(ids), started.isoformat(), deadline.isoformat(), now_iso()),
+                )
+                contest_id = cursor.lastrowid
+                for problem_id in ids:
+                    db.execute(
+                        "INSERT INTO mock_contest_answers(contest_id, user_id, problem_id) VALUES (?, ?, ?)",
+                        (contest_id, user_id, problem_id),
+                    )
+                record_activity(db, user_id, "mock_contest.started", {"contest_id": contest_id, "problem_count": count, "duration_minutes": duration})
+            self.send_json(201, {"ok": True, "contest_id": contest_id, "deadline_at": deadline.isoformat()})
+            return
+
+        if path == "/api/mock-contests/save-answer":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest ID is required."})
+                return
+            problem_id = str(payload.get("problem_id", "")).strip()
+            solution = payload.get("solution_text", "")
+            images = payload.get("images", [])
+            if not problem_id or not isinstance(solution, str) or len(solution) > 30000:
+                self.send_json(400, {"ok": False, "error": "Check the problem and solution text."})
+                return
+            if not isinstance(images, list) or len(images) > 3:
+                self.send_json(400, {"ok": False, "error": "Upload no more than three images per answer."})
+                return
+            for image_data in images:
+                if not isinstance(image_data, str) or len(image_data) > 1400000:
+                    self.send_json(400, {"ok": False, "error": "Each image must be 1 MB or smaller."})
+                    return
+                match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", image_data)
+                if not match:
+                    self.send_json(400, {"ok": False, "error": "Use PNG, JPEG, or WebP images."})
+                    return
+                try:
+                    data = base64.b64decode(match.group(2), validate=True)
+                except (ValueError, base64.binascii.Error):
+                    self.send_json(400, {"ok": False, "error": "An image could not be read."})
+                    return
+                if len(data) > 1024 * 1024:
+                    self.send_json(400, {"ok": False, "error": "Each image must be 1 MB or smaller."})
+                    return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT status, deadline_at FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock contest not found."})
+                    return
+                if contest["status"] != "in_progress" or datetime.now(timezone.utc) >= datetime.fromisoformat(contest["deadline_at"]):
+                    db.execute("UPDATE mock_contests SET status='expired' WHERE id=? AND status='in_progress'", (contest_id,))
+                    self.send_json(409, {"ok": False, "error": "This mock contest has ended."})
+                    return
+                cursor = db.execute(
+                    "UPDATE mock_contest_answers SET solution_text=?, images_json=? WHERE contest_id=? AND user_id=? AND problem_id=?",
+                    (solution, json.dumps(images), contest_id, user_id, problem_id),
+                )
+                if cursor.rowcount == 0:
+                    self.send_json(404, {"ok": False, "error": "Question not found in this contest."})
+                    return
+            self.send_json(200, {"ok": True})
+            return
+
+        if path == "/api/mock-contests/submit":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest ID is required."})
+                return
+            with connect() as db:
+                contest = db.execute("SELECT status, deadline_at FROM mock_contests WHERE id=? AND user_id=?", (contest_id, user_id)).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock contest not found."})
+                    return
+                if contest["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This contest has already ended."})
+                    return
+                db.execute("UPDATE mock_contests SET status='submitted', submitted_at=? WHERE id=? AND user_id=?", (now_iso(), contest_id, user_id))
+                record_activity(db, user_id, "mock_contest.submitted", {"contest_id": contest_id})
+            self.send_json(200, {"ok": True, "status": "submitted"})
+            return
+
+        if path == "/api/admin/mock-contests/submissions":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT c.id, c.user_id, u.display_name, c.problem_ids_json, c.status,
+                           c.duration_minutes, c.problem_count, c.started_at, c.submitted_at
+                    FROM mock_contests c JOIN users u ON u.id=c.user_id
+                    WHERE c.status IN ('submitted', 'expired')
+                    ORDER BY c.submitted_at ASC
+                    LIMIT 100
+                    """
+                ).fetchall()
+                result = []
+                for row in rows:
+                    ids = json.loads(row["problem_ids_json"])
+                    placeholders = ",".join("?" for _ in ids)
+                    answers = db.execute(
+                        f"SELECT problem_id, solution_text, images_json FROM mock_contest_answers WHERE contest_id=? AND user_id=?",
+                        (row["id"], row["user_id"]),
+                    ).fetchall()
+                    result.append({**dict(row), "problem_ids": ids, "answers": [
+                        {**dict(answer), "images": json.loads(answer["images_json"] or "[]")} for answer in answers
+                    ]})
+            self.send_json(200, {"ok": True, "submissions": result})
+            return
+
+        if path == "/api/admin/mock-contests/assess":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+                results = payload.get("results")
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest ID is required."})
+                return
+            if not isinstance(results, dict):
+                self.send_json(400, {"ok": False, "error": "Provide an assessment for each question."})
+                return
+            with connect() as db:
+                contest = db.execute("SELECT user_id, problem_ids_json, status FROM mock_contests WHERE id=?", (contest_id,)).fetchone()
+                if not contest or contest["status"] not in ("submitted", "expired"):
+                    self.send_json(404, {"ok": False, "error": "Submittable mock contest not found."})
+                    return
+                ids = json.loads(contest["problem_ids_json"])
+                if set(results) != set(ids) or any(type(results[key]) is not bool for key in ids):
+                    self.send_json(400, {"ok": False, "error": "Mark every answer correct or incorrect."})
+                    return
+                score = round(10 * sum(1 for key in ids if results[key]) / len(ids))
+                for problem_id in ids:
+                    db.execute(
+                        "UPDATE mock_contest_answers SET is_correct=?, assessed_at=? WHERE contest_id=? AND problem_id=?",
+                        (1 if results[problem_id] else 0, now_iso(), contest_id, problem_id),
+                    )
+                db.execute(
+                    "UPDATE mock_contests SET status='evaluated', score=?, results_json=?, assessed_at=?, assessed_by=? WHERE id=?",
+                    (score, json.dumps(results), now_iso(), admin_id, contest_id),
+                )
+                record_admin_audit(db, admin_id, "mock_contest.assessed", "mock_contest", contest_id, {"score": score})
+                record_activity(db, contest["user_id"], "mock_contest.evaluated", {"contest_id": contest_id, "score": score})
+            self.send_json(200, {"ok": True, "contest_id": contest_id, "score": score})
             return
 
         if path == "/api/admin/weekly-challenge/assess":
