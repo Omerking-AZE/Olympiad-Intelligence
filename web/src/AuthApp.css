@@ -479,3 +479,9 @@
 .oi-community-open-sets{justify-self:start;border:0;background:transparent;color:#c9baff;font-size:11px;font-weight:700;cursor:pointer}
 @media(max-width:1050px){.oi-community-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.oi-community-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.oi-community-filters{grid-template-columns:1fr}.oi-community-grid{grid-template-columns:1fr}.oi-community-visibility-row{align-items:flex-start;flex-direction:column}.oi-community-detail-actions{align-items:flex-start}}
+
+.oi-community-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 4px;color:var(--oi-muted);font-size:11px}
+.oi-community-pagination>div{display:flex;gap:8px}
+.oi-community-pagination button{padding:9px 13px;border:1px solid var(--oi-line);border-radius:9px;background:rgba(255,255,255,.035);color:var(--oi-text);font-size:10px;font-weight:700;cursor:pointer}
+.oi-community-pagination button:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:520px){.oi-community-pagination{align-items:flex-start;flex-direction:column}.oi-community-pagination>div{width:100%}.oi-community-pagination button{flex:1}}
