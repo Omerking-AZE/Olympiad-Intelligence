@@ -1333,10 +1333,12 @@ class PlatformHandler(BaseHTTPRequestHandler):
                                u.display_name AS creator_name,
                                COUNT(DISTINCT i.id) AS problem_count,
                                COUNT(DISTINCT l.user_id) AS likes_count,
+                               AVG(p.difficulty_score) AS average_difficulty,
                                MAX(CASE WHEN l.user_id=? THEN 1 ELSE 0 END) AS liked_by_me
                         FROM problem_sets s
                         JOIN users u ON u.id=s.user_id
                         LEFT JOIN problem_set_items i ON i.set_id=s.id
+                        LEFT JOIN problems p ON p.problem_id=i.problem_id
                         LEFT JOIN problem_set_likes l ON l.set_id=s.id
                         WHERE s.id=? AND s.visibility='public' AND s.moderation_status='active'
                         GROUP BY s.id
@@ -1360,6 +1362,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 item_rows = [dict(item) for item in items]
                 detail = dict(collection)
                 detail["liked_by_me"] = bool(detail["liked_by_me"])
+                detail["average_difficulty"] = round(float(detail["average_difficulty"] or 0), 1)
                 detail["topics"] = public_collection_topics(item_rows)
                 detail["items"] = [
                     {key: value for key, value in item.items() if key != "topics_json"}
@@ -3664,6 +3667,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     self.send_json(409, {"ok": False, "error": "This report has already been reviewed."})
                     return
                 moderation = None
+                owner_exists = db.execute(
+                    "SELECT id FROM users WHERE id=?",
+                    (report["collection_owner_user_id"],),
+                ).fetchone() is not None
                 if action == "hide":
                     db.execute(
                         """
@@ -3673,17 +3680,19 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         """,
                         (now_iso(), report["collection_id"], report["collection_owner_user_id"]),
                     )
-                    moderation = record_collection_moderation_strike(
-                        db, report["collection_owner_user_id"], report["collection_id"], "hidden", admin_id,
-                    )
+                    if owner_exists:
+                        moderation = record_collection_moderation_strike(
+                            db, report["collection_owner_user_id"], report["collection_id"], "hidden", admin_id,
+                        )
                 elif action == "delete":
                     db.execute(
                         "DELETE FROM problem_sets WHERE id=? AND user_id=?",
                         (report["collection_id"], report["collection_owner_user_id"]),
                     )
-                    moderation = record_collection_moderation_strike(
-                        db, report["collection_owner_user_id"], report["collection_id"], "deleted", admin_id,
-                    )
+                    if owner_exists:
+                        moderation = record_collection_moderation_strike(
+                            db, report["collection_owner_user_id"], report["collection_id"], "deleted", admin_id,
+                        )
                 status = "REJECTED" if action == "dismiss" else "RESOLVED"
                 db.execute(
                     """
