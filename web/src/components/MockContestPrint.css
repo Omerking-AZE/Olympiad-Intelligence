@@ -21,7 +21,7 @@
   .oi-mock-print-question .oi-rendered-problem{margin-top:3mm;font-size:10.5pt;line-height:1.5}
   .oi-mock-print-figure{display:block;max-width:100%;max-height:75mm;object-fit:contain;margin:5mm auto;break-inside:avoid}
   .oi-mock-print-answer-section{break-before:page;page-break-before:always}
-  .oi-mock-print-answer-page{display:flex;flex-direction:column;min-height:255mm;break-after:page;page-break-after:always}
+  .oi-mock-print-answer-page{display:flex;flex-direction:column;min-height:245mm;break-after:page;page-break-after:always}
   .oi-mock-print-answer-page:last-child{break-after:auto;page-break-after:auto}
   .oi-mock-print-answer-page>p{margin:3mm 0}
   .oi-mock-print-answer-hint{font-size:9pt;color:#444!important}
