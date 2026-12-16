@@ -25,5 +25,5 @@
   .oi-mock-print-answer-page:last-child{break-after:auto;page-break-after:auto}
   .oi-mock-print-answer-page>p{margin:3mm 0}
   .oi-mock-print-answer-hint{font-size:9pt;color:#444!important}
-  .oi-mock-print-writing-space{flex:1;min-height:205mm;margin-top:5mm;background:repeating-linear-gradient(to bottom,transparent 0,transparent 8mm,#c7c7c7 8mm,#c7c7c7 8.15mm)}
+  .oi-mock-print-writing-space{flex:1;min-height:185mm;margin-top:5mm;background:repeating-linear-gradient(to bottom,transparent 0,transparent 8mm,#c7c7c7 8mm,#c7c7c7 8.15mm)}
 }
