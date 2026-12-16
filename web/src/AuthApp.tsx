@@ -957,7 +957,9 @@ function CustomProblemSetsPage() {
       .then((result) => {
         if (!mounted) return;
         setSets(result.sets);
-        setSelectedId(result.sets[0]?.id ?? null);
+        const firstSetId = result.sets[0]?.id ?? null;
+        setDetailLoading(firstSetId !== null);
+        setSelectedId(firstSetId);
       })
       .catch((reason) => {
         if (mounted) setError(reason instanceof Error ? t(reason.message) : t("Could not load problem sets."));
@@ -969,7 +971,6 @@ function CustomProblemSetsPage() {
   useEffect(() => {
     if (selectedId === null) return;
     let mounted = true;
-    setDetailLoading(true);
     api<ProblemSetDetail>("/api/problem-sets/" + selectedId)
       .then((result) => {
         if (!mounted) return;
@@ -1000,6 +1001,7 @@ function CustomProblemSetsPage() {
       });
       setNewName("");
       setNewDescription("");
+      setDetailLoading(true);
       await loadSets(result.set_id);
       setSuccess(t("Problem set created."));
     } catch (reason) {
@@ -1098,6 +1100,7 @@ function CustomProblemSetsPage() {
         body: JSON.stringify({}),
       });
       setDetail(null);
+      setDetailLoading(remaining !== undefined);
       await loadSets(remaining);
       setSuccess(t("Problem set deleted."));
     } catch (reason) {
@@ -1149,7 +1152,7 @@ function CustomProblemSetsPage() {
         ) : (
           <>
             <label className="oi-custom-set-select">{t("Select a set")}
-              <select value={selectedId ?? ""} onChange={(event) => setSelectedId(event.target.value ? Number(event.target.value) : null)}>
+              <select value={selectedId ?? ""} onChange={(event) => { setDetailLoading(Boolean(event.target.value)); setSelectedId(event.target.value ? Number(event.target.value) : null); }}>
                 {sets.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.items_count}</option>)}
               </select>
             </label>
