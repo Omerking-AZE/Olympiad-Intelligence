@@ -967,13 +967,8 @@ function CustomProblemSetsPage() {
   }, [t]);
 
   useEffect(() => {
+    if (selectedId === null) return;
     let mounted = true;
-    if (selectedId === null) {
-      setDetail(null);
-      setEditName("");
-      setEditDescription("");
-      return;
-    }
     setDetailLoading(true);
     api<ProblemSetDetail>("/api/problem-sets/" + selectedId)
       .then((result) => {
