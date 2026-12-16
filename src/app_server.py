@@ -974,6 +974,87 @@ def normalize_problem_set_fields(payload):
     return name, description
 
 
+def community_difficulty_bounds(value):
+    """Return an inclusive difficulty band used by public collection filters."""
+    bands = {
+        "easy": (0.0, 39.999999),
+        "intermediate": (40.0, 69.999999),
+        "advanced": (70.0, 100.0),
+    }
+    normalized = str(value or "").strip().lower()
+    if not normalized:
+        return None
+    if normalized not in bands:
+        raise ValueError("Choose a valid difficulty filter.")
+    return bands[normalized]
+
+
+def collection_publish_restriction(db, user_id):
+    row = db.execute(
+        "SELECT restricted_until FROM collection_publish_restrictions WHERE user_id=?",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        restricted_until = datetime.fromisoformat(row["restricted_until"])
+    except (TypeError, ValueError):
+        return None
+    if restricted_until.tzinfo is None:
+        restricted_until = restricted_until.replace(tzinfo=timezone.utc)
+    return restricted_until.isoformat() if restricted_until > datetime.now(timezone.utc) else None
+
+
+def record_collection_moderation_strike(db, user_id, collection_id, action, admin_user_id):
+    """Record an upheld moderation action and temporarily block repeated abusers."""
+    if action not in {"hidden", "deleted"}:
+        raise ValueError("Invalid moderation action.")
+    created_at = now_iso()
+    db.execute(
+        """
+        INSERT INTO collection_moderation_events(user_id, collection_id, action, admin_user_id, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (user_id, collection_id, action, admin_user_id, created_at),
+    )
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=180)).isoformat()
+    strikes = db.execute(
+        "SELECT COUNT(*) FROM collection_moderation_events WHERE user_id=? AND created_at>=?",
+        (user_id, cutoff),
+    ).fetchone()[0]
+    restricted_until = None
+    if strikes >= 3:
+        restricted_until = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+        db.execute(
+            """
+            INSERT INTO collection_publish_restrictions(user_id, restricted_until, strike_count, reason, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                restricted_until=excluded.restricted_until,
+                strike_count=excluded.strike_count,
+                reason=excluded.reason,
+                updated_at=excluded.updated_at
+            """,
+            (user_id, restricted_until, strikes, "Repeated community collection policy violations", created_at),
+        )
+    return {"strikes": int(strikes), "restricted_until": restricted_until}
+
+
+def public_collection_topics(rows):
+    topics = set()
+    for row in rows:
+        domain = str(row.get("domain") or "").strip()
+        if domain:
+            topics.add(domain.replace("_", " ").title())
+        try:
+            parsed = json.loads(row.get("topics_json") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            parsed = []
+        if isinstance(parsed, list):
+            topics.update(str(item).strip() for item in parsed if isinstance(item, str) and item.strip())
+    return sorted(topics, key=str.casefold)[:20]
+
+
 class PlatformHandler(BaseHTTPRequestHandler):
     server_version = "OlympiadIntelligence/1.0"
 
@@ -1145,6 +1226,186 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     for row in rows
                 ]
             self.send_json(200, {"ok": True, "week_start": week_start, "submissions": submissions})
+            return
+
+        if path == "/api/community-collections":
+            params = parse_qs(parsed.query)
+            query = str((params.get("q") or [""])[0]).strip()[:120]
+            topic = str((params.get("topic") or [""])[0]).strip()[:80]
+            competition = str((params.get("competition") or [""])[0]).strip()[:100]
+            difficulty = str((params.get("difficulty") or [""])[0]).strip().lower()
+            sort = str((params.get("sort") or ["popular"])[0]).strip().lower()
+            if sort not in {"popular", "recent"}:
+                sort = "popular"
+            try:
+                difficulty_bounds = community_difficulty_bounds(difficulty)
+                page = max(1, min(100000, int((params.get("page") or ["1"])[0])))
+                per_page = max(1, min(50, int((params.get("per_page") or ["24"])[0])))
+            except ValueError:
+                self.send_json(400, {"ok": False, "error": "Invalid collection filters or pagination."})
+                return
+
+            user_id = self.user_id()
+            clauses = ["s.visibility='public'", "s.moderation_status='active'"]
+            values = []
+            if query:
+                pattern = "%" + query + "%"
+                clauses.append(
+                    "(s.name LIKE ? OR s.description LIKE ? OR u.display_name LIKE ? OR EXISTS ("
+                    "SELECT 1 FROM problem_set_items qi JOIN problems qp ON qp.problem_id=qi.problem_id "
+                    "WHERE qi.set_id=s.id AND (qp.title LIKE ? OR qp.competition LIKE ? OR qp.domain LIKE ?)))"
+                )
+                values.extend([pattern] * 6)
+            if topic:
+                pattern = "%" + topic + "%"
+                clauses.append(
+                    "EXISTS (SELECT 1 FROM problem_set_items ti JOIN problems tp ON tp.problem_id=ti.problem_id "
+                    "WHERE ti.set_id=s.id AND (tp.domain LIKE ? OR tp.topics_json LIKE ?))"
+                )
+                values.extend([pattern, pattern])
+            if competition:
+                clauses.append(
+                    "EXISTS (SELECT 1 FROM problem_set_items ci JOIN problems cp ON cp.problem_id=ci.problem_id "
+                    "WHERE ci.set_id=s.id AND cp.competition LIKE ?)"
+                )
+                values.append("%" + competition + "%")
+            if difficulty_bounds:
+                clauses.append(
+                    "EXISTS (SELECT 1 FROM problem_set_items di JOIN problems dp ON dp.problem_id=di.problem_id "
+                    "WHERE di.set_id=s.id AND dp.difficulty_score>=? AND dp.difficulty_score<=?)"
+                )
+                values.extend(difficulty_bounds)
+
+            where = " WHERE " + " AND ".join(clauses)
+            order = "likes_count DESC, s.published_at DESC, s.id DESC" if sort == "popular" else "s.published_at DESC, s.id DESC"
+            with connect() as db:
+                total = db.execute(
+                    "SELECT COUNT(*) FROM problem_sets s JOIN users u ON u.id=s.user_id" + where,
+                    values,
+                ).fetchone()[0]
+                rows = db.execute(
+                    """
+                    SELECT s.id, s.name, s.description, s.user_id, u.display_name AS creator_name,
+                           s.published_at, COUNT(DISTINCT i.id) AS problem_count,
+                           COUNT(DISTINCT l.user_id) AS likes_count,
+                           AVG(p.difficulty_score) AS average_difficulty,
+                           GROUP_CONCAT(DISTINCT p.domain) AS domains,
+                           MAX(CASE WHEN l.user_id=? THEN 1 ELSE 0 END) AS liked_by_me
+                    FROM problem_sets s
+                    JOIN users u ON u.id=s.user_id
+                    LEFT JOIN problem_set_items i ON i.set_id=s.id
+                    LEFT JOIN problems p ON p.problem_id=i.problem_id
+                    LEFT JOIN problem_set_likes l ON l.set_id=s.id
+                    """ + where + """
+                    GROUP BY s.id
+                    ORDER BY """ + order + """
+                    LIMIT ? OFFSET ?
+                    """,
+                    [user_id, *values, per_page, (page - 1) * per_page],
+                ).fetchall()
+                collections = []
+                for row in rows:
+                    item = dict(row)
+                    item["topics"] = sorted({
+                        value.replace("_", " ").title()
+                        for value in str(item.pop("domains") or "").split(",")
+                        if value.strip()
+                    }, key=str.casefold)
+                    item["liked_by_me"] = bool(item["liked_by_me"])
+                    item["average_difficulty"] = round(float(item["average_difficulty"] or 0), 1)
+                    collections.append(item)
+            self.send_json(200, {
+                "ok": True, "collections": collections, "total": int(total),
+                "page": page, "per_page": per_page,
+                "pages": max(1, (total + per_page - 1) // per_page),
+            })
+            return
+
+        if path.startswith("/api/community-collections/"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 3 and parts[2].isdigit():
+                collection_id = int(parts[2])
+                user_id = self.user_id()
+                with connect() as db:
+                    collection = db.execute(
+                        """
+                        SELECT s.id, s.name, s.description, s.user_id, s.published_at,
+                               u.display_name AS creator_name,
+                               COUNT(DISTINCT i.id) AS problem_count,
+                               COUNT(DISTINCT l.user_id) AS likes_count,
+                               MAX(CASE WHEN l.user_id=? THEN 1 ELSE 0 END) AS liked_by_me
+                        FROM problem_sets s
+                        JOIN users u ON u.id=s.user_id
+                        LEFT JOIN problem_set_items i ON i.set_id=s.id
+                        LEFT JOIN problem_set_likes l ON l.set_id=s.id
+                        WHERE s.id=? AND s.visibility='public' AND s.moderation_status='active'
+                        GROUP BY s.id
+                        """,
+                        (user_id, collection_id),
+                    ).fetchone()
+                    if not collection:
+                        self.send_json(404, {"ok": False, "error": "Public collection not found."})
+                        return
+                    items = db.execute(
+                        """
+                        SELECT i.problem_id, i.position, p.title, p.competition, p.domain,
+                               p.topics_json, p.difficulty_score
+                        FROM problem_set_items i
+                        JOIN problems p ON p.problem_id=i.problem_id
+                        WHERE i.set_id=?
+                        ORDER BY i.position, i.id
+                        """,
+                        (collection_id,),
+                    ).fetchall()
+                item_rows = [dict(item) for item in items]
+                detail = dict(collection)
+                detail["liked_by_me"] = bool(detail["liked_by_me"])
+                detail["topics"] = public_collection_topics(item_rows)
+                detail["items"] = [
+                    {key: value for key, value in item.items() if key != "topics_json"}
+                    for item in item_rows
+                ]
+                self.send_json(200, {"ok": True, "collection": detail})
+                return
+            self.send_json(404, {"ok": False, "error": "Public collection not found."})
+            return
+
+        if path == "/api/admin/community-collection-reports":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            status = str((parse_qs(parsed.query).get("status") or ["all"])[0]).strip().upper()
+            if status not in {"ALL", "PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"}:
+                self.send_json(400, {"ok": False, "error": "Invalid moderation status."})
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT r.id AS report_id, r.collection_id, r.collection_name,
+                           r.collection_owner_user_id, r.reason, r.details, r.status,
+                           r.admin_note, r.action, r.created_at, r.reviewed_at,
+                           reporter.display_name AS reporter_name, reporter.email AS reporter_email,
+                           owner.display_name AS owner_name, owner.email AS owner_email
+                    FROM problem_collection_reports r
+                    LEFT JOIN users reporter ON reporter.id=r.reporter_user_id
+                    LEFT JOIN users owner ON owner.id=r.collection_owner_user_id
+                    WHERE (?='ALL' OR r.status=?)
+                    ORDER BY r.created_at DESC, r.id DESC
+                    LIMIT 100
+                    """,
+                    (status, status),
+                ).fetchall()
+                status_counts = {
+                    key: db.execute(
+                        "SELECT COUNT(*) FROM problem_collection_reports WHERE status=?",
+                        (key,),
+                    ).fetchone()[0]
+                    for key in ("PENDING", "IN_REVIEW", "RESOLVED", "REJECTED")
+                }
+                reports = [dict(row) for row in rows]
+            self.send_json(200, {
+                "ok": True, "reports": reports, "status_counts": status_counts,
+            })
             return
 
         if path == "/api/problem-sets":
@@ -2198,6 +2459,155 @@ class PlatformHandler(BaseHTTPRequestHandler):
             self.send_json(400, {"ok": False, "error": str(error)})
             return
 
+        if path.startswith("/api/community-collections/"):
+            parts = path.strip("/").split("/")
+            if len(parts) != 4 or not parts[2].isdigit():
+                self.send_json(404, {"ok": False, "error": "Public collection not found."})
+                return
+            collection_id = int(parts[2])
+            action = parts[3]
+            user_id = self.require_user()
+            if user_id is None:
+                return
+
+            if action == "like":
+                with connect() as db:
+                    collection = db.execute(
+                        "SELECT id FROM problem_sets WHERE id=? AND visibility='public' AND moderation_status='active'",
+                        (collection_id,),
+                    ).fetchone()
+                    if not collection:
+                        self.send_json(404, {"ok": False, "error": "Public collection not found."})
+                        return
+                    existing = db.execute(
+                        "SELECT id FROM problem_set_likes WHERE set_id=? AND user_id=?",
+                        (collection_id, user_id),
+                    ).fetchone()
+                    if existing:
+                        db.execute("DELETE FROM problem_set_likes WHERE id=?", (existing["id"],))
+                        liked = False
+                    else:
+                        db.execute(
+                            "INSERT INTO problem_set_likes(set_id, user_id, created_at) VALUES (?, ?, ?)",
+                            (collection_id, user_id, now_iso()),
+                        )
+                        liked = True
+                    likes_count = db.execute(
+                        "SELECT COUNT(*) FROM problem_set_likes WHERE set_id=?",
+                        (collection_id,),
+                    ).fetchone()[0]
+                self.send_json(200, {"ok": True, "liked": liked, "likes_count": likes_count})
+                return
+
+            if action == "copy":
+                created_at = now_iso()
+                with connect() as db:
+                    source = db.execute(
+                        """
+                        SELECT id, user_id, name, description
+                        FROM problem_sets
+                        WHERE id=? AND visibility='public' AND moderation_status='active'
+                        """,
+                        (collection_id,),
+                    ).fetchone()
+                    if not source:
+                        self.send_json(404, {"ok": False, "error": "Public collection not found."})
+                        return
+                    base_name = str(source["name"])[:68].rstrip() + " (copy)"
+                    copied_name = base_name
+                    suffix = 2
+                    while db.execute(
+                        "SELECT 1 FROM problem_sets WHERE user_id=? AND name=?",
+                        (user_id, copied_name),
+                    ).fetchone():
+                        ending = f" ({suffix})"
+                        copied_name = base_name[:80 - len(ending)].rstrip() + ending
+                        suffix += 1
+                    cursor = db.execute(
+                        """
+                        INSERT INTO problem_sets(user_id, name, description, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (user_id, copied_name, str(source["description"] or "")[:280], created_at, created_at),
+                    )
+                    new_set_id = cursor.lastrowid
+                    source_items = db.execute(
+                        "SELECT problem_id, position FROM problem_set_items WHERE set_id=? ORDER BY position, id",
+                        (collection_id,),
+                    ).fetchall()
+                    for item in source_items:
+                        db.execute(
+                            """
+                            INSERT INTO problem_set_items(set_id, problem_id, position, created_at)
+                            VALUES (?, ?, ?, ?)
+                            """,
+                            (new_set_id, item["problem_id"], item["position"], created_at),
+                        )
+                    record_activity(db, user_id, "problem_set.copied_from_community", {
+                        "set_id": new_set_id, "source_collection_id": collection_id,
+                    })
+                self.send_json(201, {"ok": True, "set_id": new_set_id, "name": copied_name, "items_count": len(source_items)})
+                return
+
+            if action == "report":
+                reason = str(payload.get("reason", "")).strip().lower()
+                details = str(payload.get("details", "")).strip()
+                allowed_reasons = {"spam", "copyright", "unsafe", "harassment", "other"}
+                if reason not in allowed_reasons or len(details) > 800:
+                    self.send_json(400, {"ok": False, "error": "Choose a valid report reason and keep details within 800 characters."})
+                    return
+                now = datetime.now(timezone.utc)
+                now_value = now.isoformat()
+                cutoff = (now - timedelta(hours=24)).isoformat()
+                with connect() as db:
+                    collection = db.execute(
+                        """
+                        SELECT id, user_id, name FROM problem_sets
+                        WHERE id=? AND visibility='public' AND moderation_status='active'
+                        """,
+                        (collection_id,),
+                    ).fetchone()
+                    if not collection:
+                        self.send_json(404, {"ok": False, "error": "Public collection not found."})
+                        return
+                    if int(collection["user_id"]) == int(user_id):
+                        self.send_json(400, {"ok": False, "error": "You cannot report your own collection."})
+                        return
+                    pending = db.execute(
+                        """
+                        SELECT id FROM problem_collection_reports
+                        WHERE collection_id=? AND reporter_user_id=? AND status IN ('PENDING', 'IN_REVIEW')
+                        """,
+                        (collection_id, user_id),
+                    ).fetchone()
+                    if pending:
+                        self.send_json(409, {"ok": False, "error": "You already have an open report for this collection."})
+                        return
+                    daily_count = db.execute(
+                        "SELECT COUNT(*) FROM problem_collection_reports WHERE reporter_user_id=? AND created_at>=?",
+                        (user_id, cutoff),
+                    ).fetchone()[0]
+                    if daily_count >= 5:
+                        self.send_json(429, {"ok": False, "error": "You have reached the daily collection-report limit."})
+                        return
+                    db.execute(
+                        """
+                        INSERT INTO problem_collection_reports(
+                            collection_id, collection_name, collection_owner_user_id,
+                            reporter_user_id, reason, details, status, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)
+                        """,
+                        (collection_id, collection["name"], collection["user_id"], user_id, reason, details, now_value),
+                    )
+                    record_activity(db, user_id, "community_collection.reported", {
+                        "collection_id": collection_id, "reason": reason,
+                    })
+                self.send_json(201, {"ok": True})
+                return
+
+            self.send_json(404, {"ok": False, "error": "Community collection action not found."})
+            return
+
         if path == "/api/problem-sets":
             user_id = self.require_user()
             if user_id is None:
@@ -2235,6 +2645,69 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 return
             set_id = int(parts[2])
             action = parts[3]
+
+            if action == "publish" and len(parts) == 4:
+                with connect() as db:
+                    problem_set = db.execute(
+                        "SELECT id, visibility, moderation_status FROM problem_sets WHERE id=? AND user_id=?",
+                        (set_id, user_id),
+                    ).fetchone()
+                    if not problem_set:
+                        self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                        return
+                    if problem_set["visibility"] == "hidden" or problem_set["moderation_status"] != "active":
+                        self.send_json(403, {"ok": False, "error": "This collection cannot be republished after moderator action."})
+                        return
+                    restricted_until = collection_publish_restriction(db, user_id)
+                    if restricted_until:
+                        self.send_json(403, {
+                            "ok": False,
+                            "error": "Community publishing is temporarily restricted until " + restricted_until + ".",
+                        })
+                        return
+                    item_count = db.execute(
+                        "SELECT COUNT(*) FROM problem_set_items WHERE set_id=?",
+                        (set_id,),
+                    ).fetchone()[0]
+                    if item_count < 1:
+                        self.send_json(400, {"ok": False, "error": "Add at least one Problem Bank problem before publishing."})
+                        return
+                    published_at = now_iso()
+                    db.execute(
+                        """
+                        UPDATE problem_sets
+                        SET visibility='public', published_at=?, updated_at=?
+                        WHERE id=? AND user_id=?
+                        """,
+                        (published_at, published_at, set_id, user_id),
+                    )
+                    record_activity(db, user_id, "problem_set.published", {"set_id": set_id})
+                self.send_json(200, {"ok": True, "visibility": "public", "published_at": published_at})
+                return
+
+            if action == "unpublish" and len(parts) == 4:
+                with connect() as db:
+                    cursor = db.execute(
+                        """
+                        UPDATE problem_sets SET visibility='private', updated_at=?
+                        WHERE id=? AND user_id=? AND visibility='public'
+                        """,
+                        (now_iso(), set_id, user_id),
+                    )
+                    if cursor.rowcount == 0:
+                        current = db.execute(
+                            "SELECT visibility FROM problem_sets WHERE id=? AND user_id=?",
+                            (set_id, user_id),
+                        ).fetchone()
+                        if not current:
+                            self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                            return
+                        if current["visibility"] == "hidden":
+                            self.send_json(403, {"ok": False, "error": "This collection is hidden by an administrator."})
+                            return
+                    record_activity(db, user_id, "problem_set.unpublished", {"set_id": set_id})
+                self.send_json(200, {"ok": True, "visibility": "private"})
+                return
 
             if action == "update" and len(parts) == 4:
                 try:
@@ -3159,6 +3632,86 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     (visitor_share_id_hash(share_id),),
                 )
             self.send_json(200, {"ok": True})
+            return
+
+        if path == "/api/admin/community-collection-reports/action":
+            admin_id = self.require_admin()
+            if admin_id is None:
+                return
+            try:
+                report_id = int(payload.get("report_id"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid community report ID is required."})
+                return
+            action = str(payload.get("action", "")).strip().lower()
+            note = str(payload.get("admin_note", "")).strip()
+            if action not in {"dismiss", "hide", "delete"} or len(note) > 1000:
+                self.send_json(400, {"ok": False, "error": "Choose a valid review action and note."})
+                return
+            with connect() as db:
+                report = db.execute(
+                    """
+                    SELECT id, collection_id, collection_owner_user_id, collection_name,
+                           reporter_user_id, status
+                    FROM problem_collection_reports WHERE id=?
+                    """,
+                    (report_id,),
+                ).fetchone()
+                if not report:
+                    self.send_json(404, {"ok": False, "error": "Community collection report not found."})
+                    return
+                if report["status"] in {"RESOLVED", "REJECTED"}:
+                    self.send_json(409, {"ok": False, "error": "This report has already been reviewed."})
+                    return
+                moderation = None
+                if action == "hide":
+                    db.execute(
+                        """
+                        UPDATE problem_sets
+                        SET visibility='hidden', moderation_status='hidden', moderated_at=?
+                        WHERE id=? AND user_id=?
+                        """,
+                        (now_iso(), report["collection_id"], report["collection_owner_user_id"]),
+                    )
+                    moderation = record_collection_moderation_strike(
+                        db, report["collection_owner_user_id"], report["collection_id"], "hidden", admin_id,
+                    )
+                elif action == "delete":
+                    db.execute(
+                        "DELETE FROM problem_sets WHERE id=? AND user_id=?",
+                        (report["collection_id"], report["collection_owner_user_id"]),
+                    )
+                    moderation = record_collection_moderation_strike(
+                        db, report["collection_owner_user_id"], report["collection_id"], "deleted", admin_id,
+                    )
+                status = "REJECTED" if action == "dismiss" else "RESOLVED"
+                db.execute(
+                    """
+                    UPDATE problem_collection_reports
+                    SET status=?, action=?, admin_note=?, reviewed_by=?, reviewed_at=?
+                    WHERE id=?
+                    """,
+                    (status, action, note, admin_id, now_iso(), report_id),
+                )
+                record_admin_audit(
+                    db, admin_id, "community_collection.report_reviewed",
+                    "community_collection_report", report_id,
+                    {
+                        "action": action, "collection_id": report["collection_id"],
+                        "owner_user_id": report["collection_owner_user_id"],
+                        "restricted_until": moderation["restricted_until"] if moderation else None,
+                        "strikes": moderation["strikes"] if moderation else None,
+                    },
+                )
+                if report["reporter_user_id"]:
+                    record_activity(db, report["reporter_user_id"], "community_collection.report_reviewed", {
+                        "report_id": report_id, "status": status,
+                    })
+            self.send_json(200, {
+                "ok": True, "report_id": report_id, "status": status,
+                "action": action,
+                "publish_restriction": moderation["restricted_until"] if moderation else None,
+            })
             return
 
         if path == "/api/admin/reports/update":
