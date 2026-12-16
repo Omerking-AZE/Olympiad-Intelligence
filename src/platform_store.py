@@ -373,6 +373,30 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_mock_answers_user
                 ON mock_contest_answers(user_id, contest_id);
 
+            CREATE TABLE IF NOT EXISTS problem_sets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (user_id, name)
+            );
+
+            CREATE TABLE IF NOT EXISTS problem_set_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                set_id INTEGER NOT NULL REFERENCES problem_sets(id) ON DELETE CASCADE,
+                problem_id TEXT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                UNIQUE (set_id, problem_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_problem_sets_user_updated
+                ON problem_sets(user_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_problem_set_items_order
+                ON problem_set_items(set_id, position, id);
+
             CREATE TABLE IF NOT EXISTS admin_audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,

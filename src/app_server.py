@@ -952,6 +952,28 @@ def record_admin_audit(db, admin_user_id, action, target_type=None, target_id=No
     )
 
 
+def normalize_problem_set_fields(payload):
+    """Validate and normalize a private problem-set name and description."""
+    raw_name = payload.get("name")
+    if not isinstance(raw_name, str):
+        raise ValueError("A problem set name is required.")
+    name = " ".join(raw_name.split())
+    if len(name) < 3 or len(name) > 80:
+        raise ValueError("Problem set name must be between 3 and 80 characters.")
+    if any(ord(character) < 32 for character in name):
+        raise ValueError("Problem set name contains unsupported characters.")
+
+    raw_description = payload.get("description", "")
+    if raw_description is None:
+        raw_description = ""
+    if not isinstance(raw_description, str):
+        raise ValueError("Description must be text.")
+    description = raw_description.strip()
+    if len(description) > 280:
+        raise ValueError("Description must be 280 characters or fewer.")
+    return name, description
+
+
 class PlatformHandler(BaseHTTPRequestHandler):
     server_version = "OlympiadIntelligence/1.0"
 
@@ -1123,6 +1145,99 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     for row in rows
                 ]
             self.send_json(200, {"ok": True, "week_start": week_start, "submissions": submissions})
+            return
+
+        if path == "/api/problem-sets":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            with connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT s.id, s.name, s.description, s.created_at, s.updated_at,
+                           COUNT(i.id) AS items_count
+                    FROM problem_sets s
+                    LEFT JOIN problem_set_items i ON i.set_id=s.id
+                    WHERE s.user_id=?
+                    GROUP BY s.id
+                    ORDER BY s.updated_at DESC, s.id DESC
+                    """,
+                    (user_id,),
+                ).fetchall()
+                sets = [dict(row) for row in rows]
+            self.send_json(200, {"ok": True, "sets": sets})
+            return
+
+        if path == "/api/problem-sets/search":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            params = parse_qs(parsed.query)
+            query = str((params.get("q") or [""])[0]).strip()[:120]
+            with connect() as db:
+                if query:
+                    pattern = "%" + query + "%"
+                    rows = db.execute(
+                        """
+                        SELECT problem_id, title, competition, domain, difficulty_score
+                        FROM problems
+                        WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''
+                          AND (title LIKE ? OR competition LIKE ? OR domain LIKE ?
+                               OR problem_id LIKE ?)
+                        ORDER BY CASE WHEN title LIKE ? THEN 0 ELSE 1 END,
+                                 title COLLATE NOCASE, problem_id
+                        LIMIT 15
+                        """,
+                        (pattern, pattern, pattern, pattern, pattern),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        """
+                        SELECT problem_id, title, competition, domain, difficulty_score
+                        FROM problems
+                        WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''
+                        ORDER BY imported_at DESC, problem_id
+                        LIMIT 15
+                        """
+                    ).fetchall()
+            self.send_json(200, {"ok": True, "problems": [dict(row) for row in rows]})
+            return
+
+        if path.startswith("/api/problem-sets/"):
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            parts = path.strip("/").split("/")
+            if len(parts) == 3 and parts[2].isdigit():
+                set_id = int(parts[2])
+                with connect() as db:
+                    problem_set = db.execute(
+                        """
+                        SELECT id, name, description, created_at, updated_at
+                        FROM problem_sets WHERE id=? AND user_id=?
+                        """,
+                        (set_id, user_id),
+                    ).fetchone()
+                    if not problem_set:
+                        self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                        return
+                    items = db.execute(
+                        """
+                        SELECT i.problem_id, i.position, p.title, p.competition, p.domain,
+                               p.difficulty_score
+                        FROM problem_set_items i
+                        JOIN problems p ON p.problem_id=i.problem_id
+                        WHERE i.set_id=?
+                        ORDER BY i.position, i.id
+                        """,
+                        (set_id,),
+                    ).fetchall()
+                self.send_json(200, {
+                    "ok": True, "set": dict(problem_set),
+                    "items": [dict(item) for item in items],
+                })
+                return
+            self.send_json(404, {"ok": False, "error": "Problem set not found."})
             return
 
         if path == "/api/mock-contests":
@@ -2081,6 +2196,176 @@ class PlatformHandler(BaseHTTPRequestHandler):
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/problem-sets":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                name, description = normalize_problem_set_fields(payload)
+            except ValueError as error:
+                self.send_json(400, {"ok": False, "error": str(error)})
+                return
+            created_at = now_iso()
+            try:
+                with connect() as db:
+                    cursor = db.execute(
+                        """
+                        INSERT INTO problem_sets(user_id, name, description, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (user_id, name, description, created_at, created_at),
+                    )
+                    set_id = cursor.lastrowid
+                    record_activity(db, user_id, "problem_set.created", {"set_id": set_id})
+            except sqlite3.IntegrityError:
+                self.send_json(409, {"ok": False, "error": "A problem set with this name already exists."})
+                return
+            self.send_json(201, {"ok": True, "set_id": set_id})
+            return
+
+        if path.startswith("/api/problem-sets/"):
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            parts = path.strip("/").split("/")
+            if len(parts) < 4 or not parts[2].isdigit():
+                self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                return
+            set_id = int(parts[2])
+            action = parts[3]
+
+            if action == "update" and len(parts) == 4:
+                try:
+                    name, description = normalize_problem_set_fields(payload)
+                except ValueError as error:
+                    self.send_json(400, {"ok": False, "error": str(error)})
+                    return
+                try:
+                    with connect() as db:
+                        cursor = db.execute(
+                            """
+                            UPDATE problem_sets SET name=?, description=?, updated_at=?
+                            WHERE id=? AND user_id=?
+                            """,
+                            (name, description, now_iso(), set_id, user_id),
+                        )
+                        if cursor.rowcount == 0:
+                            self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                            return
+                except sqlite3.IntegrityError:
+                    self.send_json(409, {"ok": False, "error": "A problem set with this name already exists."})
+                    return
+                self.send_json(200, {"ok": True})
+                return
+
+            if action == "delete" and len(parts) == 4:
+                with connect() as db:
+                    cursor = db.execute(
+                        "DELETE FROM problem_sets WHERE id=? AND user_id=?",
+                        (set_id, user_id),
+                    )
+                    if cursor.rowcount == 0:
+                        self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                        return
+                    record_activity(db, user_id, "problem_set.deleted", {"set_id": set_id})
+                self.send_json(200, {"ok": True})
+                return
+
+            if action == "items" and len(parts) == 4:
+                problem_id = payload.get("problem_id")
+                if not isinstance(problem_id, str) or not problem_id.strip():
+                    self.send_json(400, {"ok": False, "error": "Choose a valid Problem Bank problem."})
+                    return
+                problem_id = problem_id.strip()[:160]
+                with connect() as db:
+                    problem_set = db.execute(
+                        "SELECT id FROM problem_sets WHERE id=? AND user_id=?",
+                        (set_id, user_id),
+                    ).fetchone()
+                    if not problem_set:
+                        self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                        return
+                    problem = db.execute(
+                        "SELECT problem_id FROM problems WHERE problem_id=?",
+                        (problem_id,),
+                    ).fetchone()
+                    if not problem:
+                        self.send_json(404, {"ok": False, "error": "Problem not found in the Problem Bank."})
+                        return
+                    existing = db.execute(
+                        "SELECT id FROM problem_set_items WHERE set_id=? AND problem_id=?",
+                        (set_id, problem_id),
+                    ).fetchone()
+                    if existing:
+                        self.send_json(409, {"ok": False, "error": "This problem is already in the set."})
+                        return
+                    item_count = db.execute(
+                        "SELECT COUNT(*) FROM problem_set_items WHERE set_id=?",
+                        (set_id,),
+                    ).fetchone()[0]
+                    if item_count >= 250:
+                        self.send_json(409, {"ok": False, "error": "A problem set can contain up to 250 problems."})
+                        return
+                    next_position = db.execute(
+                        "SELECT COALESCE(MAX(position), -1) + 1 FROM problem_set_items WHERE set_id=?",
+                        (set_id,),
+                    ).fetchone()[0]
+                    db.execute(
+                        """
+                        INSERT INTO problem_set_items(set_id, problem_id, position, created_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (set_id, problem_id, next_position, now_iso()),
+                    )
+                    db.execute(
+                        "UPDATE problem_sets SET updated_at=? WHERE id=? AND user_id=?",
+                        (now_iso(), set_id, user_id),
+                    )
+                self.send_json(201, {"ok": True})
+                return
+
+            if action == "items" and len(parts) == 5 and parts[4] == "remove":
+                problem_id = payload.get("problem_id")
+                if not isinstance(problem_id, str) or not problem_id.strip():
+                    self.send_json(400, {"ok": False, "error": "Choose a valid Problem Bank problem."})
+                    return
+                problem_id = problem_id.strip()[:160]
+                with connect() as db:
+                    problem_set = db.execute(
+                        "SELECT id FROM problem_sets WHERE id=? AND user_id=?",
+                        (set_id, user_id),
+                    ).fetchone()
+                    if not problem_set:
+                        self.send_json(404, {"ok": False, "error": "Problem set not found."})
+                        return
+                    item = db.execute(
+                        "SELECT position FROM problem_set_items WHERE set_id=? AND problem_id=?",
+                        (set_id, problem_id),
+                    ).fetchone()
+                    if not item:
+                        self.send_json(404, {"ok": False, "error": "Problem not found in this set."})
+                        return
+                    db.execute(
+                        "DELETE FROM problem_set_items WHERE set_id=? AND problem_id=?",
+                        (set_id, problem_id),
+                    )
+                    db.execute(
+                        """
+                        UPDATE problem_set_items SET position=position-1
+                        WHERE set_id=? AND position>?
+                        """,
+                        (set_id, item["position"]),
+                    )
+                    db.execute(
+                        "UPDATE problem_sets SET updated_at=? WHERE id=? AND user_id=?",
+                        (now_iso(), set_id, user_id),
+                    )
+                self.send_json(200, {"ok": True})
+                return
+
+            self.send_json(404, {"ok": False, "error": "Problem set action not found."})
             return
 
         if path == "/api/mock-contests/start":
