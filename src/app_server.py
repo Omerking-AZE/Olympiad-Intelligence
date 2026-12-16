@@ -248,15 +248,167 @@ def weekly_leaderboard(db, week_start):
     return result
 
 
+MOCK_TOPICS = ("geometry", "algebra", "number_theory", "combinatorics")
+
+
+def mock_problem_topic(domain, problem_type="", topics_json="[]"):
+    """Map MathNet topic metadata to one of the four olympiad problem areas."""
+    values = [str(domain or ""), str(problem_type or "")]
+    try:
+        parsed_topics = json.loads(topics_json or "[]") if isinstance(topics_json, str) else topics_json
+        if isinstance(parsed_topics, list):
+            values.extend(str(item) for item in parsed_topics if item)
+    except (TypeError, json.JSONDecodeError):
+        values.append(str(topics_json or ""))
+    text = " | ".join(values).lower().replace("_", " ").replace("-", " ")
+    patterns = {
+        "geometry": (r"\bgeometry\b", r"\bgeom\b", r"\bhəndəsə\b"),
+        "algebra": (r"\balgebra\b", r"\balg\b", r"\bcebir\b"),
+        "number_theory": (
+            r"\bnumber\s+theory\b", r"\btheory\s+of\s+numbers\b",
+            r"\bnt\b", r"\bədədlər\s+nəzəriyyəsi\b",
+        ),
+        "combinatorics": (
+            r"\bcombinatorics\b", r"\bcombinatorial\b",
+            r"\bdiscrete\s+mathematics\b", r"\bkombinatorika\b",
+        ),
+    }
+    for topic in MOCK_TOPICS:
+        if any(re.search(pattern, text) for pattern in patterns[topic]):
+            return topic
+    return None
+
+
+def mock_problem_source_rank(problem):
+    """Prefer actual IMO/TST material, then other named olympiad papers."""
+    source = " ".join(str(problem.get(key) or "") for key in (
+        "competition", "title", "source_booklet", "booklet_source"
+    )).lower()
+    if (
+        re.search(r"\bimo\b", source)
+        or "international mathematical olympiad" in source
+        or re.search(r"\btst\b", source)
+        or "team selection test" in source
+        or "selection test" in source
+    ):
+        return 0
+    if "olympiad" in source or "olympiad" in str(problem.get("competition") or "").lower():
+        return 1
+    return 2
+
+
+def _mock_pick_percentile(candidates, percentile, rng):
+    ordered = sorted(
+        candidates,
+        key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or "")),
+    )
+    if not ordered:
+        raise ValueError("No problems are available for this topic.")
+    center = round((len(ordered) - 1) * percentile)
+    spread = max(1, round(len(ordered) * 0.06))
+    low = max(0, center - spread)
+    high = min(len(ordered), center + spread + 1)
+    return rng.choice(ordered[low:high])
+
+
+def build_mock_problem_plan(problem_rows, exam_days, rng=None):
+    """Build a topic-balanced TST/IMO-style paper in ascending difficulty order."""
+    if exam_days not in (1, 2):
+        raise ValueError("A mock exam must contain one or two days.")
+    picker = rng or secrets.SystemRandom()
+    pools = {topic: [] for topic in MOCK_TOPICS}
+    for source_row in problem_rows:
+        problem = dict(source_row)
+        topic = mock_problem_topic(
+            problem.get("domain"), problem.get("problem_type"), problem.get("topics_json")
+        )
+        if topic:
+            problem["_source_rank"] = mock_problem_source_rank(problem)
+            pools[topic].append(problem)
+
+    if any(not pools[topic] for topic in MOCK_TOPICS):
+        missing = [topic for topic in MOCK_TOPICS if not pools[topic]]
+        raise ValueError("The problem bank is missing these topic groups: " + ", ".join(missing))
+
+    # Use IMO/TST records wherever they cover the required topic counts.
+    if exam_days == 1:
+        preferred = {
+            topic: [item for item in pools[topic] if item["_source_rank"] == 0]
+            for topic in MOCK_TOPICS
+        }
+        candidates = {
+            topic: preferred[topic] if preferred[topic] else pools[topic]
+            for topic in MOCK_TOPICS
+        }
+        percentiles = [0.15, 0.40, 0.65, 0.90]
+        topic_order = list(MOCK_TOPICS)
+        picker.shuffle(topic_order)
+        chosen = [
+            _mock_pick_percentile(candidates[topic], percentile, picker)
+            for topic, percentile in zip(topic_order, percentiles)
+        ]
+        chosen.sort(key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or "")))
+        return [{"day_number": 1, **{key: value for key, value in item.items() if not key.startswith("_")}} for item in chosen]
+
+    duplicate_options = []
+    for first_index, first_topic in enumerate(MOCK_TOPICS):
+        for second_topic in MOCK_TOPICS[first_index + 1:]:
+            if len(pools[first_topic]) >= 2 and len(pools[second_topic]) >= 2:
+                first_imo = sum(item["_source_rank"] == 0 for item in pools[first_topic])
+                second_imo = sum(item["_source_rank"] == 0 for item in pools[second_topic])
+                duplicate_options.append((first_imo + second_imo, first_topic, second_topic))
+    if not duplicate_options:
+        raise ValueError("There are not enough distinct problems to build a two-day mock exam.")
+    best_rank = max(option[0] for option in duplicate_options)
+    best_pairs = [(first, second) for rank, first, second in duplicate_options if rank == best_rank]
+    duplicate_topics = list(picker.choice(best_pairs))
+    single_topics = [topic for topic in MOCK_TOPICS if topic not in duplicate_topics]
+
+    picks_by_topic = {}
+    for topic in duplicate_topics:
+        preferred = [item for item in pools[topic] if item["_source_rank"] == 0]
+        candidates = preferred if len(preferred) >= 2 else pools[topic]
+        ordered = sorted(
+            candidates,
+            key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or "")),
+        )
+        first = _mock_pick_percentile(ordered, 0.35, picker)
+        remaining = [item for item in ordered if item["problem_id"] != first["problem_id"]]
+        second = _mock_pick_percentile(remaining, 0.65, picker)
+        picks_by_topic[topic] = [first, second]
+
+    for topic in single_topics:
+        preferred = [item for item in pools[topic] if item["_source_rank"] == 0]
+        candidates = preferred if preferred else pools[topic]
+        picks_by_topic[topic] = [_mock_pick_percentile(candidates, 0.50, picker)]
+
+    days = [
+        [picks_by_topic[duplicate_topics[0]][0], picks_by_topic[duplicate_topics[1]][0],
+         picks_by_topic[single_topics[0]][0]],
+        [picks_by_topic[duplicate_topics[0]][1], picks_by_topic[duplicate_topics[1]][1],
+         picks_by_topic[single_topics[1]][0]],
+    ]
+    result = []
+    for day_number, day_problems in enumerate(days, start=1):
+        day_problems.sort(
+            key=lambda item: (float(item.get("difficulty_score") or 0), str(item.get("problem_id") or ""))
+        )
+        result.extend({
+            "day_number": day_number,
+            **{key: value for key, value in item.items() if not key.startswith("_")},
+        } for item in day_problems)
+    return result
+
+
 def mock_contest_score(problem_ids, results):
-    """Convert a complete per-question correctness assessment to a 0–10 score."""
+    """Sum the official-style 0–7 mark awarded to each problem."""
     if not isinstance(problem_ids, list) or not problem_ids:
         raise ValueError("A mock contest must contain at least one problem.")
     if not isinstance(results, dict) or set(results) != set(problem_ids):
         raise ValueError("Every mock contest problem must be assessed.")
-    if any(type(results[problem_id]) is not bool for problem_id in problem_ids):
-        raise ValueError("Each assessment must be true or false.")
-    return round(10 * sum(results[problem_id] for problem_id in problem_ids) / len(problem_ids))
+    if any(type(results[problem_id]) is not int or not 0 <= results[problem_id] <= 7 for problem_id in problem_ids):
+        raise ValueError("Each problem score must be a whole number from 0 to 7.")
+    return sum(results[problem_id] for problem_id in problem_ids)
 
 
 def daily_streak_payload(db, user_id, today):
