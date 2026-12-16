@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import ProblemText from "./ProblemText";
 import { useLanguage } from "../i18n";
 import "./MockContestPrint.css";
@@ -34,7 +35,8 @@ export default function MockContestPrint({
         <span>{t("Use “Save as PDF” in the print dialog to download the paper.")}</span>
       </div>
 
-      <div className="oi-mock-print-document" aria-hidden="true">
+      {createPortal(
+        <div className="oi-mock-print-document" aria-hidden="true">
         <header className="oi-mock-print-header">
           <p className="oi-mock-print-brand">{t("Olympiad Intelligence")}</p>
           <h1>{t("Mock Contest — Question Paper")}</h1>
@@ -92,7 +94,9 @@ export default function MockContestPrint({
             </article>
           ))}
         </section>
-      </div>
+        </div>,
+        document.body,
+      )}
     </>
   );
 }
