@@ -4,9 +4,8 @@
 .oi-mock-print-document{display:none}
 @media print{
   @page{size:A4;margin:16mm}
-  body *{visibility:hidden!important}
-  .oi-mock-print-document,.oi-mock-print-document *{visibility:visible!important}
-  .oi-mock-print-document{display:block!important;position:absolute;inset:0 auto auto 0;width:100%;margin:0;padding:0;background:#fff!important;color:#111!important;font:10.5pt/1.45 Arial,Helvetica,sans-serif}
+  body>*:not(.oi-mock-print-document){display:none!important}
+  .oi-mock-print-document{display:block!important;position:static!important;width:100%;margin:0;padding:0;background:#fff!important;color:#111!important;font:10.5pt/1.45 Arial,Helvetica,sans-serif}
   .oi-mock-print-document *{color:#111!important;box-shadow:none!important;text-shadow:none!important}
   .oi-mock-print-header{margin:0 0 12mm;padding:0 0 7mm;border-bottom:1px solid #777;text-align:center}
   .oi-mock-print-brand{margin:0 0 3mm;font-size:10pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
