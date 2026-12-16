@@ -2078,46 +2078,133 @@ class PlatformHandler(BaseHTTPRequestHandler):
             user_id = self.require_user()
             if user_id is None:
                 return
-            duration = payload.get("duration_minutes")
-            count = payload.get("problem_count")
-            if isinstance(duration, bool) or duration not in (30, 60, 90) or isinstance(count, bool) or count not in (5, 10, 15):
-                self.send_json(400, {"ok": False, "error": "Choose a supported duration and problem count."})
+            exam_days = payload.get("exam_days")
+            if type(exam_days) is not int or exam_days not in (1, 2):
+                self.send_json(400, {"ok": False, "error": "Choose a one-day or two-day mock exam."})
                 return
+            total_questions = 4 if exam_days == 1 else 6
+            started = datetime.now(timezone.utc)
+            deadline = started + timedelta(minutes=270)
             with connect() as db:
                 active = db.execute(
                     "SELECT id FROM mock_contests WHERE user_id=? AND status='in_progress'",
                     (user_id,),
                 ).fetchone()
                 if active:
-                    self.send_json(409, {"ok": False, "error": "Finish or submit your active mock contest first."})
+                    self.send_json(409, {"ok": False, "error": "Finish your current mock exam before starting another."})
                     return
-                rows = db.execute(
-                    "SELECT problem_id FROM problems ORDER BY RANDOM() LIMIT ?",
-                    (count,),
+                problem_rows = db.execute(
+                    """
+                    SELECT problem_id, title, competition, domain, problem_type, topics_json,
+                           difficulty_score, source_booklet, booklet_source
+                    FROM problems
+                    WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''
+                    """
                 ).fetchall()
-                if len(rows) != count:
-                    self.send_json(503, {"ok": False, "error": "There are not enough problems to create this contest."})
+                try:
+                    plan = build_mock_problem_plan(problem_rows, exam_days)
+                except ValueError as error:
+                    self.send_json(503, {"ok": False, "error": str(error)})
                     return
-                ids = [row["problem_id"] for row in rows]
-                started = datetime.now(timezone.utc)
-                deadline = started + timedelta(minutes=duration)
+                problem_ids = [item["problem_id"] for item in plan]
                 cursor = db.execute(
                     """
                     INSERT INTO mock_contests(
-                        user_id, duration_minutes, problem_count, problem_ids_json,
+                        user_id, duration_minutes, problem_count, exam_days, problem_ids_json,
                         status, started_at, deadline_at, created_at
-                    ) VALUES (?, ?, ?, ?, 'in_progress', ?, ?, ?)
+                    ) VALUES (?, 270, ?, ?, ?, 'in_progress', ?, ?, ?)
                     """,
-                    (user_id, duration, count, json.dumps(ids), started.isoformat(), deadline.isoformat(), now_iso()),
+                    (
+                        user_id, total_questions, exam_days, json.dumps(problem_ids),
+                        started.isoformat(), deadline.isoformat(), now_iso(),
+                    ),
                 )
                 contest_id = cursor.lastrowid
-                for problem_id in ids:
+                for day_number in range(1, exam_days + 1):
+                    if day_number == 1:
+                        db.execute(
+                            """
+                            INSERT INTO mock_contest_days(
+                                contest_id, day_number, status, started_at, deadline_at
+                            ) VALUES (?, ?, 'in_progress', ?, ?)
+                            """,
+                            (contest_id, day_number, started.isoformat(), deadline.isoformat()),
+                        )
+                    else:
+                        db.execute(
+                            "INSERT INTO mock_contest_days(contest_id, day_number, status) VALUES (?, ?, 'not_started')",
+                            (contest_id, day_number),
+                        )
+                for item in plan:
                     db.execute(
-                        "INSERT INTO mock_contest_answers(contest_id, user_id, problem_id) VALUES (?, ?, ?)",
-                        (contest_id, user_id, problem_id),
+                        """
+                        INSERT INTO mock_contest_answers(
+                            contest_id, user_id, problem_id, day_number
+                        ) VALUES (?, ?, ?, ?)
+                        """,
+                        (contest_id, user_id, item["problem_id"], item["day_number"]),
                     )
-                record_activity(db, user_id, "mock_contest.started", {"contest_id": contest_id, "problem_count": count, "duration_minutes": duration})
-            self.send_json(201, {"ok": True, "contest_id": contest_id, "deadline_at": deadline.isoformat()})
+                record_activity(db, user_id, "mock_contest.started", {
+                    "contest_id": contest_id, "exam_days": exam_days,
+                    "problem_count": total_questions, "minutes_per_day": 270,
+                })
+            self.send_json(201, {
+                "ok": True, "contest_id": contest_id, "exam_days": exam_days,
+                "day_number": 1, "deadline_at": deadline.isoformat(),
+            })
+            return
+
+        if path == "/api/mock-contests/start-day":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            try:
+                contest_id = int(payload.get("contest_id"))
+                day_number = int(payload.get("day_number"))
+            except (TypeError, ValueError):
+                self.send_json(400, {"ok": False, "error": "A valid contest and day are required."})
+                return
+            if day_number not in (1, 2):
+                self.send_json(400, {"ok": False, "error": "Choose Day 1 or Day 2."})
+                return
+            with connect() as db:
+                contest = db.execute(
+                    "SELECT exam_days, status FROM mock_contests WHERE id=? AND user_id=?",
+                    (contest_id, user_id),
+                ).fetchone()
+                if not contest:
+                    self.send_json(404, {"ok": False, "error": "Mock exam not found."})
+                    return
+                if contest["status"] != "in_progress" or day_number > int(contest["exam_days"]):
+                    self.send_json(409, {"ok": False, "error": "This exam day is not available."})
+                    return
+                days = refresh_mock_contest_state(db, contest_id)
+                day = next(item for item in days if item["day_number"] == day_number)
+                if day["status"] == "in_progress":
+                    self.send_json(200, {"ok": True, "deadline_at": day["deadline_at"], "day_number": day_number})
+                    return
+                if day["status"] != "not_started":
+                    self.send_json(409, {"ok": False, "error": "This exam day has already ended."})
+                    return
+                if day_number == 2:
+                    first_day = next(item for item in days if item["day_number"] == 1)
+                    if first_day["status"] not in {"submitted", "expired"}:
+                        self.send_json(409, {"ok": False, "error": "Submit Day 1 before starting Day 2."})
+                        return
+                started = datetime.now(timezone.utc)
+                deadline = started + timedelta(minutes=270)
+                db.execute(
+                    """
+                    UPDATE mock_contest_days
+                    SET status='in_progress', started_at=?, deadline_at=?
+                    WHERE contest_id=? AND day_number=? AND status='not_started'
+                    """,
+                    (started.isoformat(), deadline.isoformat(), contest_id, day_number),
+                )
+                record_activity(db, user_id, "mock_contest.day_started", {
+                    "contest_id": contest_id, "day_number": day_number,
+                })
+            self.send_json(200, {"ok": True, "deadline_at": deadline.isoformat(), "day_number": day_number})
             return
 
         if path == "/api/mock-contests/save-answer":
