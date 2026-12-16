@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
+import MockContestPrint from "./components/MockContestPrint";
 import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
@@ -790,6 +791,7 @@ function MockContestCard() {
 
       {active ? (
         <>
+          <MockContestPrint dayNumber={active.day_number} examDays={active.exam_days} questions={active.questions} />
           <div className="oi-mock-active-heading">
             <strong>{t("Day")} {active.day_number} / {active.exam_days}</strong>
             <span>{t("4 hours 30 minutes")} · {active.questions.length} {t("problems")}</span>

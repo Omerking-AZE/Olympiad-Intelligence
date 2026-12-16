@@ -665,6 +665,101 @@ const extraTranslations: Partial<Record<LanguageCode, Dictionary>> = {
   },
 };
 
+
+const mockContestPrintTranslations: Partial<Record<LanguageCode, Dictionary>> = {
+  es: {
+    "Print / Save as PDF": "Imprimir / Guardar como PDF",
+    "Use “Save as PDF” in the print dialog to download the paper.": "Usa «Guardar como PDF» en el diálogo de impresión para descargar el documento.",
+    "Mock Contest — Question Paper": "Simulacro — Enunciado",
+    "Time limit": "Tiempo disponible",
+    "Write your answers on the separate answer sheets.": "Escribe tus respuestas en las hojas de respuestas separadas.",
+    "Question": "Pregunta",
+    "Source": "Fuente",
+    "Answer Sheet": "Hoja de respuestas",
+    "Student name": "Nombre del estudiante",
+    "Write your complete proof or solution below.": "Escribe abajo la demostración o solución completa.",
+    "Problem illustration": "Ilustración del problema"
+  },
+  tr: {
+    "Print / Save as PDF": "Yazdır / PDF olarak kaydet",
+    "Use “Save as PDF” in the print dialog to download the paper.": "Belgeyi indirmek için yazdırma penceresinde “PDF olarak kaydet” seçeneğini kullan.",
+    "Mock Contest — Question Paper": "Deneme Sınavı — Soru Kitapçığı",
+    "Time limit": "Süre",
+    "Write your answers on the separate answer sheets.": "Cevaplarını ayrı cevap kâğıtlarına yaz.",
+    "Question": "Soru",
+    "Source": "Kaynak",
+    "Answer Sheet": "Cevap Kâğıdı",
+    "Student name": "Öğrenci adı",
+    "Write your complete proof or solution below.": "Tam ispatını veya çözümünü aşağıya yaz.",
+    "Problem illustration": "Problem görseli"
+  },
+  az: {
+    "Print / Save as PDF": "Çap et / PDF kimi saxla",
+    "Use “Save as PDF” in the print dialog to download the paper.": "Sənədi yükləmək üçün çap pəncərəsində “PDF kimi saxla” seçimini et.",
+    "Mock Contest — Question Paper": "Sınaq imtahanı — Sual vərəqi",
+    "Time limit": "Vaxt limiti",
+    "Write your answers on the separate answer sheets.": "Cavablarını ayrıca cavab vərəqlərində yaz.",
+    "Question": "Sual",
+    "Source": "Mənbə",
+    "Answer Sheet": "Cavab vərəqi",
+    "Student name": "Şagirdin adı",
+    "Write your complete proof or solution below.": "Tam isbatını və ya həllini aşağıda yaz.",
+    "Problem illustration": "Məsələnin şəkli"
+  },
+  zh: {
+    "Print / Save as PDF": "打印 / 保存为 PDF",
+    "Use “Save as PDF” in the print dialog to download the paper.": "在打印对话框中选择“保存为 PDF”以下载试卷。",
+    "Mock Contest — Question Paper": "模拟竞赛 — 试题",
+    "Time limit": "考试时长",
+    "Write your answers on the separate answer sheets.": "请在单独的答题纸上作答。",
+    "Question": "题目",
+    "Source": "来源",
+    "Answer Sheet": "答题纸",
+    "Student name": "学生姓名",
+    "Write your complete proof or solution below.": "请在下方写出完整证明或解答。",
+    "Problem illustration": "题目示意图"
+  },
+  ru: {
+    "Print / Save as PDF": "Печать / Сохранить в PDF",
+    "Use “Save as PDF” in the print dialog to download the paper.": "Чтобы скачать документ, выберите «Сохранить в PDF» в окне печати.",
+    "Mock Contest — Question Paper": "Пробный тур — Условия задач",
+    "Time limit": "Время",
+    "Write your answers on the separate answer sheets.": "Записывайте ответы на отдельных бланках.",
+    "Question": "Задача",
+    "Source": "Источник",
+    "Answer Sheet": "Бланк ответов",
+    "Student name": "Имя участника",
+    "Write your complete proof or solution below.": "Запишите полное доказательство или решение ниже.",
+    "Problem illustration": "Иллюстрация к задаче"
+  },
+  fr: {
+    "Print / Save as PDF": "Imprimer / Enregistrer en PDF",
+    "Use “Save as PDF” in the print dialog to download the paper.": "Choisissez « Enregistrer en PDF » dans la fenêtre d’impression pour télécharger le document.",
+    "Mock Contest — Question Paper": "Concours blanc — Énoncé",
+    "Time limit": "Durée",
+    "Write your answers on the separate answer sheets.": "Rédigez vos réponses sur les feuilles séparées.",
+    "Question": "Question",
+    "Source": "Source",
+    "Answer Sheet": "Feuille de réponses",
+    "Student name": "Nom de l’élève",
+    "Write your complete proof or solution below.": "Rédigez la démonstration ou la solution complète ci-dessous.",
+    "Problem illustration": "Illustration du problème"
+  },
+  de: {
+    "Print / Save as PDF": "Drucken / Als PDF speichern",
+    "Use “Save as PDF” in the print dialog to download the paper.": "Wähle im Druckdialog „Als PDF speichern“, um das Dokument herunterzuladen.",
+    "Mock Contest — Question Paper": "Probeprüfung — Aufgabenblatt",
+    "Time limit": "Bearbeitungszeit",
+    "Write your answers on the separate answer sheets.": "Schreibe deine Antworten auf die separaten Antwortbögen.",
+    "Question": "Aufgabe",
+    "Source": "Quelle",
+    "Answer Sheet": "Antwortbogen",
+    "Student name": "Name des Teilnehmers",
+    "Write your complete proof or solution below.": "Schreibe den vollständigen Beweis oder die Lösung unten auf.",
+    "Problem illustration": "Aufgabenabbildung"
+  }
+};
+
 const problemBankTranslations: Partial<Record<LanguageCode, Dictionary>> = {
   es: {
     "No questions match these filters.": "No hay problemas que coincidan con estos filtros.",
@@ -818,7 +913,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LanguageContextValue>(() => ({
     language,
     setLanguage,
-    t: (text: string) => translations[language]?.[text] || extraTranslations[language]?.[text] || problemBankTranslations[language]?.[text] || workspaceUiTranslations[language]?.[text] || text,
+    t: (text: string) => translations[language]?.[text] || mockContestPrintTranslations[language]?.[text] || extraTranslations[language]?.[text] || problemBankTranslations[language]?.[text] || workspaceUiTranslations[language]?.[text] || text,
   }), [language]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
