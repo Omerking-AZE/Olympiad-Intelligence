@@ -1,0 +1,29 @@
+.oi-mock-print-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.oi-mock-print-actions button{padding:9px 14px;border:1px solid var(--oi-line);border-radius:9px;background:rgba(255,255,255,.07);color:var(--oi-text);font:inherit;font-weight:700;cursor:pointer}
+.oi-mock-print-actions span{color:var(--oi-muted);font-size:12px}
+.oi-mock-print-document{display:none}
+@media print{
+  @page{size:A4;margin:16mm}
+  body *{visibility:hidden!important}
+  .oi-mock-print-document,.oi-mock-print-document *{visibility:visible!important}
+  .oi-mock-print-document{display:block!important;position:absolute;inset:0 auto auto 0;width:100%;margin:0;padding:0;background:#fff!important;color:#111!important;font:10.5pt/1.45 Arial,Helvetica,sans-serif}
+  .oi-mock-print-document *{color:#111!important;box-shadow:none!important;text-shadow:none!important}
+  .oi-mock-print-header{margin:0 0 12mm;padding:0 0 7mm;border-bottom:1px solid #777;text-align:center}
+  .oi-mock-print-brand{margin:0 0 3mm;font-size:10pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+  .oi-mock-print-header h1{margin:0 0 4mm;font-size:20pt;line-height:1.2}
+  .oi-mock-print-header p{margin:2mm 0}
+  .oi-mock-print-question{margin:0 0 10mm;break-inside:avoid;page-break-inside:avoid}
+  .oi-mock-print-question-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8mm;border-bottom:1px solid #bbb;padding-bottom:2mm}
+  .oi-mock-print-question-heading h2{margin:0;font-size:14pt}
+  .oi-mock-print-question-heading span{font-size:9pt}
+  .oi-mock-print-question h3{margin:3mm 0;font-size:11pt}
+  .oi-mock-print-source{margin:1mm 0 3mm;font-size:8.5pt;color:#444!important}
+  .oi-mock-print-question .oi-rendered-problem{margin-top:3mm;font-size:10.5pt;line-height:1.5}
+  .oi-mock-print-figure{display:block;max-width:100%;max-height:75mm;object-fit:contain;margin:5mm auto;break-inside:avoid}
+  .oi-mock-print-answer-section{break-before:page;page-break-before:always}
+  .oi-mock-print-answer-page{display:flex;flex-direction:column;min-height:255mm;break-after:page;page-break-after:always}
+  .oi-mock-print-answer-page:last-child{break-after:auto;page-break-after:auto}
+  .oi-mock-print-answer-page>p{margin:3mm 0}
+  .oi-mock-print-answer-hint{font-size:9pt;color:#444!important}
+  .oi-mock-print-writing-space{flex:1;min-height:205mm;margin-top:5mm;background:repeating-linear-gradient(to bottom,transparent 0,transparent 8mm,#c7c7c7 8mm,#c7c7c7 8.15mm)}
+}
