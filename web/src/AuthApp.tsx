@@ -15,7 +15,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean; competitions?: string[] };
-type Tab = "home" | "overview" | "practice" | "profile" | "card" | "settings";
+type Tab = "home" | "overview" | "practice" | "sets" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -887,6 +887,328 @@ function MockContestCard() {
   );
 }
 
+type ProblemSetSummary = {
+  id: number;
+  name: string;
+  description: string;
+  items_count: number;
+  created_at: string;
+  updated_at: string;
+};
+type ProblemSetItem = {
+  problem_id: string;
+  position: number;
+  title: string;
+  competition?: string | null;
+  domain?: string | null;
+  difficulty_score: number;
+};
+type ProblemSetSearchProblem = {
+  problem_id: string;
+  title: string;
+  competition?: string | null;
+  domain?: string | null;
+  difficulty_score: number;
+};
+type ProblemSetDetail = {
+  set: Omit<ProblemSetSummary, "items_count">;
+  items: ProblemSetItem[];
+};
+
+function CustomProblemSetsPage() {
+  const { t } = useLanguage();
+  const [sets, setSets] = useState<ProblemSetSummary[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<ProblemSetDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchResults, setSearchResults] = useState<ProblemSetSearchProblem[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const loadSets = useCallback(async (preferredId?: number) => {
+    const result = await api<{ sets: ProblemSetSummary[] }>("/api/problem-sets");
+    setSets(result.sets);
+    setSelectedId((current) => {
+      const wanted = preferredId ?? current;
+      return result.sets.some((item) => item.id === wanted)
+        ? wanted
+        : result.sets[0]?.id ?? null;
+    });
+  }, []);
+
+  const loadSelectedSet = useCallback(async (setId: number) => {
+    const result = await api<ProblemSetDetail>("/api/problem-sets/" + setId);
+    setDetail(result);
+    setEditName(result.set.name);
+    setEditDescription(result.set.description || "");
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    api<{ sets: ProblemSetSummary[] }>("/api/problem-sets")
+      .then((result) => {
+        if (!mounted) return;
+        setSets(result.sets);
+        const firstSetId = result.sets[0]?.id ?? null;
+        setDetailLoading(firstSetId !== null);
+        setSelectedId(firstSetId);
+      })
+      .catch((reason) => {
+        if (mounted) setError(reason instanceof Error ? t(reason.message) : t("Could not load problem sets."));
+      })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [t]);
+
+  useEffect(() => {
+    if (selectedId === null) return;
+    let mounted = true;
+    api<ProblemSetDetail>("/api/problem-sets/" + selectedId)
+      .then((result) => {
+        if (!mounted) return;
+        setDetail(result);
+        setEditName(result.set.name);
+        setEditDescription(result.set.description || "");
+      })
+      .catch((reason) => {
+        if (mounted) {
+          setDetail(null);
+          setError(reason instanceof Error ? t(reason.message) : t("Could not load problem sets."));
+        }
+      })
+      .finally(() => { if (mounted) setDetailLoading(false); });
+    return () => { mounted = false; };
+  }, [selectedId, t]);
+
+  async function createSet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      const result = await api<{ set_id: number }>("/api/problem-sets", {
+        method: "POST",
+        body: JSON.stringify({ name: newName, description: newDescription }),
+      });
+      setNewName("");
+      setNewDescription("");
+      setDetailLoading(true);
+      await loadSets(result.set_id);
+      setSuccess(t("Problem set created."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not save this problem set."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateSet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (selectedId === null || busy) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api("/api/problem-sets/" + selectedId + "/update", {
+        method: "POST",
+        body: JSON.stringify({ name: editName, description: editDescription }),
+      });
+      await loadSets(selectedId);
+      await loadSelectedSet(selectedId);
+      setSuccess(t("Problem set updated."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not update this problem set."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function searchProblemBank(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSearching(true);
+    setError("");
+    try {
+      const result = await api<{ problems: ProblemSetSearchProblem[] }>(
+        "/api/problem-sets/search?q=" + encodeURIComponent(searchTerm.trim())
+      );
+      setSearchResults(result.problems);
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not load problems."));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function addProblem(problemId: string) {
+    if (selectedId === null || busy) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api("/api/problem-sets/" + selectedId + "/items", {
+        method: "POST",
+        body: JSON.stringify({ problem_id: problemId }),
+      });
+      await loadSelectedSet(selectedId);
+      await loadSets(selectedId);
+      setSuccess(t("Problem added to the set."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not add this problem."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeProblem(problemId: string) {
+    if (selectedId === null || busy) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api("/api/problem-sets/" + selectedId + "/items/remove", {
+        method: "POST",
+        body: JSON.stringify({ problem_id: problemId }),
+      });
+      await loadSelectedSet(selectedId);
+      await loadSets(selectedId);
+      setSuccess(t("Problem removed from the set."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not remove this problem."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteSet() {
+    if (selectedId === null || busy || !window.confirm(t("Delete this problem set and all its saved entries?"))) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      const remaining = sets.find((item) => item.id !== selectedId)?.id;
+      await api("/api/problem-sets/" + selectedId + "/delete", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setDetail(null);
+      setDetailLoading(remaining !== undefined);
+      await loadSets(remaining);
+      setSuccess(t("Problem set deleted."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not delete this problem set."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="oi-custom-sets-page">
+      <div className="oi-section-heading">
+        <div>
+          <span className="oi-eyebrow">{t("PERSONAL PRACTICE")}</span>
+          <h2>{t("My problem sets")}</h2>
+          <p>{t("Build focused practice lists using problems from the existing Problem Bank.")}</p>
+        </div>
+        <div className="oi-problem-count">
+          <strong>{sets.length}</strong>
+          <span>{t("SAVED SETS")}</span>
+        </div>
+      </div>
+
+      <article className="oi-panel oi-custom-set-create">
+        <div className="oi-panel-heading">
+          <div><span className="oi-eyebrow">{t("PRIVATE WORKSPACE")}</span><h3>{t("Create a problem set")}</h3></div>
+          <span className="oi-custom-private-label">{t("Private by default")}</span>
+        </div>
+        <form onSubmit={(event) => void createSet(event)}>
+          <label>{t("Set name")}
+            <input value={newName} onChange={(event) => setNewName(event.target.value)} minLength={3} maxLength={80} required placeholder={t("Name your set")} />
+          </label>
+          <label>{t("Description (optional)")}
+            <textarea value={newDescription} onChange={(event) => setNewDescription(event.target.value)} rows={2} maxLength={280} placeholder={t("What will you practise in this set?")} />
+          </label>
+          <button className="oi-primary-cta compact" type="submit" disabled={busy}>{busy ? t("Saving…") : t("Create set")}</button>
+        </form>
+      </article>
+
+      <article className="oi-panel oi-custom-set-manager">
+        <div className="oi-panel-heading">
+          <div><span className="oi-eyebrow">{t("YOUR LIBRARY")}</span><h3>{t("Your problem sets")}</h3></div>
+          <span className="oi-custom-set-count">{sets.reduce((sum, item) => sum + item.items_count, 0)} {t("PROBLEMS")}</span>
+        </div>
+        {loading ? <p className="oi-custom-state">{t("Loading…")}</p> : sets.length === 0 ? (
+          <div className="oi-empty-bank">
+            <span>∑</span><strong>{t("No problem sets yet.")}</strong><p>{t("Create your first set above, then add problems from the Problem Bank.")}</p>
+          </div>
+        ) : (
+          <>
+            <label className="oi-custom-set-select">{t("Select a set")}
+              <select value={selectedId ?? ""} onChange={(event) => { setDetailLoading(Boolean(event.target.value)); setSelectedId(event.target.value ? Number(event.target.value) : null); }}>
+                {sets.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.items_count}</option>)}
+              </select>
+            </label>
+            {detailLoading ? <p className="oi-custom-state">{t("Loading…")}</p> : detail && (
+              <>
+                <form className="oi-custom-set-edit" onSubmit={(event) => void updateSet(event)}>
+                  <div className="oi-custom-set-edit-fields">
+                    <label>{t("Set name")}<input value={editName} onChange={(event) => setEditName(event.target.value)} minLength={3} maxLength={80} required /></label>
+                    <label>{t("Description (optional)")}<textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={2} maxLength={280} /></label>
+                  </div>
+                  <div className="oi-custom-set-edit-actions">
+                    <button type="submit" className="oi-secondary-cta" disabled={busy}>{t("Save changes")}</button>
+                    <button type="button" className="oi-custom-delete" disabled={busy} onClick={() => void deleteSet()}>{t("Delete set")}</button>
+                  </div>
+                </form>
+
+                <div className="oi-custom-set-search">
+                  <div><span className="oi-eyebrow">{t("ADD FROM PROBLEM BANK")}</span><h4>{t("Find problems")}</h4></div>
+                  <form onSubmit={(event) => void searchProblemBank(event)}>
+                    <input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={120} placeholder={t("Search by title, competition, domain or ID…")} />
+                    <button type="submit" className="oi-secondary-cta" disabled={searching}>{searching ? t("Searching…") : t("Search")}</button>
+                  </form>
+                  {searchResults.length > 0 && (
+                    <div className="oi-custom-search-results">
+                      {searchResults.map((problem) => {
+                        const alreadyAdded = detail.items.some((item) => item.problem_id === problem.problem_id);
+                        return <div className="oi-custom-search-row" key={problem.problem_id}>
+                          <div><strong>{problem.title}</strong><span>{problem.problem_id} · {problem.competition || t("Olympiad mathematics")} · {problem.domain || t("Mathematics")} · {Math.round(problem.difficulty_score)}</span></div>
+                          <button type="button" disabled={busy || alreadyAdded} onClick={() => void addProblem(problem.problem_id)}>{alreadyAdded ? t("Added") : t("Add")}</button>
+                        </div>;
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="oi-custom-set-items">
+                  <div className="oi-custom-set-items-heading"><h4>{t("Problems in this set")}</h4><span>{detail.items.length} / 250</span></div>
+                  {detail.items.length === 0 ? <p className="oi-custom-state">{t("This set is empty. Search the Problem Bank above and add problems.")}</p> :
+                    detail.items.map((item, index) => <div className="oi-custom-set-item" key={item.problem_id}>
+                      <span className="oi-custom-set-item-index">{String(index + 1).padStart(2, "0")}</span>
+                      <div><strong>{item.title}</strong><small>{item.problem_id} · {item.competition || t("Olympiad mathematics")} · {item.domain || t("Mathematics")} · {Math.round(item.difficulty_score)}</small></div>
+                      <button type="button" disabled={busy} onClick={() => void removeProblem(item.problem_id)}>{t("Remove")}</button>
+                    </div>)
+                  }
+                </div>
+              </>
+            )}
+          </>
+        )}
+        {error && <p className="oi-daily-error" role="alert">{error}</p>}
+        {success && <p className="oi-custom-success" role="status">{success}</p>}
+      </article>
+    </section>
+  );
+}
+
 function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onProblemBank: () => void }) {
   const { t } = useLanguage();
   const features = [
@@ -1681,7 +2003,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   const [user,setUser]=useState<User|null>(initialSession);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "home" || requested === "overview" || requested === "practice" || requested === "profile" || requested === "card" || requested === "settings"
+    return requested === "home" || requested === "overview" || requested === "practice" || requested === "sets" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "home";
   });
@@ -1721,6 +2043,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
         <button className={tab==="home"?"active":""} onClick={()=>setTab("home")} type="button">{t("Home")}</button>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
+        <button className={tab==="sets"?"active":""} onClick={()=>setTab("sets")} type="button">{t("My sets")}</button>
       </nav>
       <div className="oi-platform-user">
         <div className="oi-account-menu">
@@ -1756,6 +2079,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
         <div className="oi-profile-footnote"><span>✦</span><p>{t("Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.")}</p></div>
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
+      {tab==="sets"&&<CustomProblemSetsPage/>}
       {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")} onCard={()=>setTab("card")}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
       {tab==="settings"&&profile&&<ProfileSettings profile={profile} onProfileUpdated={(updated)=>{setProfile(updated);setUser(current=>current?{...current,display_name:updated.student_name}:current);}}/>}
