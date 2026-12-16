@@ -1179,6 +1179,9 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 if not day:
                     self.send_json(404, {"ok": False, "error": "This contest does not contain that day."})
                     return
+                if day["status"] != "in_progress":
+                    self.send_json(409, {"ok": False, "error": "This exam day has not started or has already ended."})
+                    return
                 answers = db.execute(
                     """
                     SELECT a.problem_id, a.solution_text, a.images_json, a.score, a.is_correct,
@@ -2307,6 +2310,20 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     return
                 days = refresh_mock_contest_state(db, contest_id)
                 day = next((item for item in days if item["day_number"] == day_number), None)
+                if day and day["status"] == "expired":
+                    current = db.execute(
+                        "SELECT status FROM mock_contests WHERE id=?",
+                        (contest_id,),
+                    ).fetchone()
+                    record_activity(db, user_id, "mock_contest.day_expired", {
+                        "contest_id": contest_id, "day_number": day_number,
+                        "exam_status": current["status"],
+                    })
+                    self.send_json(200, {
+                        "ok": True, "day_status": "expired",
+                        "exam_status": current["status"], "days": days,
+                    })
+                    return
                 if not day or day["status"] != "in_progress":
                     self.send_json(409, {"ok": False, "error": "This exam day is not active."})
                     return
