@@ -30,6 +30,7 @@ from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, en
 from notebook_api import handle_notebook_get, handle_notebook_post
 from overview_api import handle_overview_get
 from training_roadmap_api import handle_training_roadmap_get, handle_training_roadmap_post
+from moderation_api import handle_moderation_get, handle_moderation_post
 
 HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
@@ -1009,21 +1010,21 @@ def collection_publish_restriction(db, user_id):
     return restricted_until.isoformat() if restricted_until > datetime.now(timezone.utc) else None
 
 
-def record_collection_moderation_strike(db, user_id, collection_id, action, admin_user_id):
+def record_collection_moderation_strike(db, user_id, collection_id, action, admin_user_id, report_id=None):
     """Record an upheld moderation action and temporarily block repeated abusers."""
     if action not in {"hidden", "deleted"}:
         raise ValueError("Invalid moderation action.")
     created_at = now_iso()
     db.execute(
         """
-        INSERT INTO collection_moderation_events(user_id, collection_id, action, admin_user_id, created_at)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO collection_moderation_events(user_id, collection_id, action, admin_user_id, created_at, report_id)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (user_id, collection_id, action, admin_user_id, created_at),
+        (user_id, collection_id, action, admin_user_id, created_at, report_id),
     )
     cutoff = (datetime.now(timezone.utc) - timedelta(days=180)).isoformat()
     strikes = db.execute(
-        "SELECT COUNT(*) FROM collection_moderation_events WHERE user_id=? AND created_at>=?",
+        "SELECT COUNT(*) FROM collection_moderation_events WHERE user_id=? AND created_at>=? AND reversed_at IS NULL",
         (user_id, cutoff),
     ).fetchone()[0]
     restricted_until = None
@@ -1193,6 +1194,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if handle_moderation_get(self, path, parsed.query):
+            return
         if path == "/api/overview":
             handle_overview_get(self, parsed.query)
             return
@@ -1331,6 +1334,9 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 "page": page, "per_page": per_page,
                 "pages": max(1, (total + per_page - 1) // per_page),
             })
+            return
+
+        if handle_moderation_post(self, path, payload):
             return
 
         if handle_notebook_post(self, path, payload):
@@ -3701,7 +3707,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     )
                     if cursor.rowcount > 0 and owner_exists:
                         moderation = record_collection_moderation_strike(
-                            db, report["collection_owner_user_id"], report["collection_id"], "hidden", admin_id,
+                            db, report["collection_owner_user_id"], report["collection_id"], "hidden", admin_id, report_id,
                         )
                 elif action == "delete":
                     cursor = db.execute(
@@ -3730,6 +3736,20 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "restricted_until": moderation["restricted_until"] if moderation else None,
                         "strikes": moderation["strikes"] if moderation else None,
                     },
+                )
+                db.execute(
+                    """
+                    INSERT INTO moderation_action_log(
+                        actor_user_id, actor_role, action, target_type, target_id,
+                        details_json, created_at
+                    ) VALUES (?, 'admin', 'community_collection.report_reviewed',
+                              'community_collection_report', ?, ?, ?)
+                    """,
+                    (
+                        admin_id, str(report_id),
+                        json.dumps({"action": action, "collection_id": report["collection_id"]}, ensure_ascii=False),
+                        now_iso(),
+                    ),
                 )
                 if report["reporter_user_id"]:
                     record_activity(db, report["reporter_user_id"], "community_collection.report_reviewed", {
