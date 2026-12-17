@@ -5,6 +5,7 @@ import ProblemText from "./components/ProblemText";
 import MockContestPrint from "./components/MockContestPrint";
 import SolutionNotebookPage from "./SolutionNotebookPage";
 import AdvancedOverview from "./AdvancedOverview";
+import TrainingRoadmap from "./TrainingRoadmap";
 import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
@@ -17,7 +18,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean; competitions?: string[] };
-type Tab = "home" | "overview" | "practice" | "sets" | "community" | "notebooks" | "profile" | "card" | "settings";
+type Tab = "home" | "overview" | "roadmap" | "practice" | "sets" | "community" | "notebooks" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -2278,7 +2279,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   const [user,setUser]=useState<User|null>(initialSession);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "home" || requested === "overview" || requested === "practice" || requested === "sets" || requested === "community" || requested === "notebooks" || requested === "profile" || requested === "card" || requested === "settings"
+    return requested === "home" || requested === "overview" || requested === "roadmap" || requested === "practice" || requested === "sets" || requested === "community" || requested === "notebooks" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "home";
   });
@@ -2316,6 +2317,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       <nav className="oi-platform-nav" aria-label={t("Workspace")}>
         <button className={tab==="home"?"active":""} onClick={()=>setTab("home")} type="button">{t("Home")}</button>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
+        <button className={tab==="roadmap"?"active":""} onClick={()=>setTab("roadmap")} type="button">{t("Training Plan")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
         <button className={tab==="sets"?"active":""} onClick={()=>setTab("sets")} type="button">{t("My sets")}</button>
         <button className={tab==="community"?"active":""} onClick={()=>setTab("community")} type="button">{t("Community")}</button>
@@ -2339,6 +2341,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
     <div className="oi-platform-content">
       {tab==="home"&&<HomePage onOverview={()=>setTab("overview")} onProblemBank={()=>setTab("practice")}/>}
       {tab==="overview"&&profile&&<AdvancedOverview profile={profile} onProblemBank={()=>setTab("practice")}/>}
+      {tab==="roadmap"&&<TrainingRoadmap onProblemBank={()=>setTab("practice")}/>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="sets"&&<CustomProblemSetsPage/>}
       {tab==="community"&&<CommunityCollectionsPage onOpenMySets={()=>setTab("sets")}/>}
