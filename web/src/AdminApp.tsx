@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { VisitorMap } from "./VisitorLocation";
 
 type AdminUser = { id: number; email: string; display_name: string; is_admin: boolean };
-type AdminTab = "overview" | "users" | "activity" | "reports" | "audit" | "visitors" | "dataset" | "system";
+type AdminTab = "overview" | "users" | "activity" | "reports" | "community" | "audit" | "visitors" | "dataset" | "system";
 type DomainStat = { domain: string; count: number };
 type Overview = {
   generated_at: string;
@@ -43,6 +43,22 @@ type ReportItem = {
   suggested_value: string; description: string; status: string; created_at: string;
   admin_note?: string; reporter?: { id: number; email: string; display_name: string } | null;
 };
+type CommunityReport = {
+  report_id: number;
+  collection_id: number;
+  collection_name: string;
+  collection_owner_user_id: number;
+  reason: string;
+  details: string;
+  status: string;
+  action?: string | null;
+  admin_note: string;
+  created_at: string;
+  reporter_name?: string | null;
+  reporter_email?: string | null;
+  owner_name?: string | null;
+  owner_email?: string | null;
+};
 type AuditItem = {
   id: number; action: string; target_type: string | null; target_id: string | null;
   details: Record<string, unknown>; created_at: string; admin_email: string | null; admin_name: string | null;
@@ -65,7 +81,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 function readTab(): AdminTab {
   const value = new URLSearchParams(window.location.search).get("tab");
-  const tabs: AdminTab[] = ["overview", "users", "activity", "reports", "audit", "visitors", "dataset", "system"];
+  const tabs: AdminTab[] = ["overview", "users", "activity", "reports", "community", "audit", "visitors", "dataset", "system"];
   return tabs.includes(value as AdminTab) ? value as AdminTab : "overview";
 }
 function formatDate(value?: string | null) {
@@ -135,6 +151,13 @@ export default function AdminApp() {
   const [reportEdits, setReportEdits] = useState<Record<number, { status: string; note: string }>>({});
   const [savingReport, setSavingReport] = useState<number | null>(null);
 
+  const [communityReports, setCommunityReports] = useState<CommunityReport[]>([]);
+  const [communityReportCounts, setCommunityReportCounts] = useState<Record<string, number>>({});
+  const [communityReportsBusy, setCommunityReportsBusy] = useState(false);
+  const [communityReportsError, setCommunityReportsError] = useState("");
+  const [communityReportNotes, setCommunityReportNotes] = useState<Record<number, string>>({});
+  const [communityReportBusyId, setCommunityReportBusyId] = useState<number | null>(null);
+
   const [audit, setAudit] = useState<AuditItem[]>([]);
   const [auditPage, setAuditPage] = useState(1);
   const [auditPages, setAuditPages] = useState(1);
@@ -196,6 +219,30 @@ export default function AdminApp() {
     finally { setReportsBusy(false); }
   }, [reportFilter]);
 
+  const loadCommunityReports = useCallback(async () => {
+    await Promise.resolve();
+    setCommunityReportsBusy(true);
+    setCommunityReportsError("");
+    try {
+      const result = await api<{ reports: CommunityReport[]; status_counts: Record<string, number> }>(
+        "/api/admin/community-collection-reports?status=all"
+      );
+      setCommunityReports(result.reports);
+      setCommunityReportCounts(result.status_counts);
+      setCommunityReportNotes((current) => {
+        const next = { ...current };
+        result.reports.forEach((report) => {
+          if (next[report.report_id] === undefined) next[report.report_id] = report.admin_note || "";
+        });
+        return next;
+      });
+    } catch (reason) {
+      setCommunityReportsError(reason instanceof Error ? reason.message : "Community reports could not be loaded.");
+    } finally {
+      setCommunityReportsBusy(false);
+    }
+  }, []);
+
   const loadAudit = useCallback(async () => {
     await Promise.resolve();
     setAuditBusy(true); setAuditError("");
@@ -238,11 +285,12 @@ export default function AdminApp() {
       if (tab === "users") void loadUsers();
       if (tab === "activity") void loadActivity();
       if (tab === "reports") void loadReports();
+      if (tab === "community") void loadCommunityReports();
       if (tab === "audit") void loadAudit();
       if (tab === "system") void loadSystem();
     }, 0);
     return () => window.clearTimeout(refreshTimer);
-  }, [phase, tab, loadOverview, loadUsers, loadActivity, loadReports, loadAudit, loadSystem]);
+  }, [phase, tab, loadOverview, loadUsers, loadActivity, loadReports, loadCommunityReports, loadAudit, loadSystem]);
 
   useEffect(() => {
     if (phase !== "ready" || tab !== "users" || selectedUser === null) return;
@@ -285,6 +333,35 @@ export default function AdminApp() {
     setUser(null); setPhase("signed-out"); setTab("overview");
   }
   function navigate(next: AdminTab) { setTab(next); setMobileNavOpen(false); setSelectedUser(null); }
+  async function reviewCommunityReport(report: CommunityReport, action: "dismiss" | "hide" | "delete") {
+    if (communityReportBusyId !== null) return;
+    const confirmation = action === "delete"
+      ? "Permanently delete this public collection and its saved entries?"
+      : action === "hide"
+        ? "Hide this collection from the public community?"
+        : "Dismiss this report without changing the collection?";
+    if (!window.confirm(confirmation)) return;
+    setCommunityReportBusyId(report.report_id);
+    setCommunityReportsError("");
+    try {
+      await api("/api/admin/community-collection-reports/action", {
+        method: "POST",
+        body: JSON.stringify({
+          report_id: report.report_id,
+          action,
+          admin_note: communityReportNotes[report.report_id] || "",
+        }),
+      });
+      await loadCommunityReports();
+      void loadAudit();
+      void loadOverview();
+    } catch (reason) {
+      setCommunityReportsError(reason instanceof Error ? reason.message : "Community report could not be reviewed.");
+    } finally {
+      setCommunityReportBusyId(null);
+    }
+  }
+
   async function updateReport(report: ReportItem) {
     const edit = reportEdits[report.report_id] || { status: report.status, note: report.admin_note || "" };
     setSavingReport(report.report_id); setReportsError("");
@@ -301,7 +378,7 @@ export default function AdminApp() {
   const domains = useMemo(() => overview?.domains ?? [], [overview]);
   const tabTitles: Record<AdminTab, string> = {
     overview: "Overview", users: "Users & accounts", activity: "Activity timeline",
-    reports: "Reports inbox", audit: "Admin audit log", visitors: "Visitor intelligence",
+    reports: "Reports inbox", community: "Community review", audit: "Admin audit log", visitors: "Visitor intelligence",
     dataset: "Dataset health", system: "System health",
   };
   if (phase === "checking") return <main className="oi-admin-loading"><span className="oi-admin-mark">OI</span><p>Restoring administrator session…</p></main>;
@@ -328,6 +405,7 @@ export default function AdminApp() {
         <button className={tab === "users" ? "active" : ""} onClick={() => navigate("users")}>Users & accounts</button>
         <button className={tab === "activity" ? "active" : ""} onClick={() => navigate("activity")}>Activity timeline</button>
         <button className={tab === "reports" ? "active" : ""} onClick={() => navigate("reports")}>Reports inbox {((reportCounts.PENDING || 0) > 0) && <i>{reportCounts.PENDING}</i>}</button>
+        <button className={tab === "community" ? "active" : ""} onClick={() => navigate("community")}>Community review {((communityReportCounts.PENDING || 0) > 0) && <i>{communityReportCounts.PENDING}</i>}</button>
         <button className={tab === "dataset" ? "active" : ""} onClick={() => navigate("dataset")}>Dataset health</button>
       </nav>
       <div className="oi-admin-sidebar-label">OPERATIONS</div>
@@ -449,6 +527,41 @@ export default function AdminApp() {
             </div>}
             <div className="oi-admin-pagination"><span>Events are retained for 180 days.</span><div><button disabled={activityPage <= 1} onClick={() => setActivityPage((p) => p - 1)}>← Previous</button><button disabled={activityPage >= activityPages} onClick={() => setActivityPage((p) => p + 1)}>Next →</button></div></div>
           </article>
+        </section>}
+
+
+        {tab === "community" && <section>
+          <PageHeading kicker="PUBLIC CONTENT MODERATION" title="Community collections" copy="Review reports about public collections. Hide content that violates platform rules or delete it when necessary.">
+            <button type="button" className="oi-admin-refresh" onClick={() => void loadCommunityReports()} disabled={communityReportsBusy}>↻ Refresh queue</button>
+          </PageHeading>
+          <div className="oi-admin-report-counts">
+            {["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"].map((status) => <div key={status}><b>{communityReportCounts[status] || 0}</b><span>{titleCase(status)}</span></div>)}
+          </div>
+          {communityReportsError && <div className="oi-admin-alert" role="alert">{communityReportsError}</div>}
+          {communityReportsBusy && <EmptyState>Loading community reports…</EmptyState>}
+          {!communityReportsBusy && communityReports.length === 0 && <EmptyState>No community collection reports have been submitted.</EmptyState>}
+          <div className="oi-admin-community-list">
+            {communityReports.map((report) => <article className="oi-admin-panel oi-admin-community-report" key={report.report_id}>
+              <div className="oi-admin-report-head">
+                <div><span className="oi-admin-kicker">COMMUNITY REPORT #{report.report_id} · {titleCase(report.reason)}</span><h2>{report.collection_name}</h2><p>Collection #{report.collection_id} · Submitted {formatDate(report.created_at)}</p></div>
+                <StatusPill positive={report.status === "RESOLVED"}>{titleCase(report.status)}</StatusPill>
+              </div>
+              <div className="oi-admin-community-report-meta">
+                <div><small>Collection owner</small><b>{report.owner_name || "Deleted account"}</b><span>{report.owner_email || "—"} · #{report.collection_owner_user_id}</span></div>
+                <div><small>Reported by</small><b>{report.reporter_name || "Deleted account"}</b><span>{report.reporter_email || "—"}</span></div>
+              </div>
+              <div className="oi-admin-report-values"><div><small>Report details</small><p>{report.details || "No additional details supplied."}</p></div></div>
+              {report.action && <p className="oi-admin-community-action-note">Previous action: {titleCase(report.action)}</p>}
+              <label className="oi-admin-community-note">Internal moderation note
+                <textarea rows={2} maxLength={1000} value={communityReportNotes[report.report_id] || ""} onChange={(event) => setCommunityReportNotes((current) => ({ ...current, [report.report_id]: event.target.value }))} placeholder="Record the reason for your decision…" />
+              </label>
+              {report.status !== "RESOLVED" && report.status !== "REJECTED" && <div className="oi-admin-community-actions">
+                <button type="button" className="oi-admin-community-dismiss" disabled={communityReportBusyId !== null} onClick={() => void reviewCommunityReport(report, "dismiss")}>Dismiss report</button>
+                <button type="button" className="oi-admin-community-hide" disabled={communityReportBusyId !== null} onClick={() => void reviewCommunityReport(report, "hide")}>Hide collection</button>
+                <button type="button" className="oi-admin-community-delete" disabled={communityReportBusyId !== null} onClick={() => void reviewCommunityReport(report, "delete")}>Delete collection</button>
+              </div>}
+            </article>)}
+          </div>
         </section>}
 
         {tab === "reports" && <section>

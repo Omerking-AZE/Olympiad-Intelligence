@@ -392,8 +392,62 @@ def init_db():
                 UNIQUE (set_id, problem_id)
             );
 
+            CREATE TABLE IF NOT EXISTS problem_set_likes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                set_id INTEGER NOT NULL REFERENCES problem_sets(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                UNIQUE (set_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS problem_collection_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                collection_id INTEGER NOT NULL,
+                collection_name TEXT NOT NULL,
+                collection_owner_user_id INTEGER NOT NULL,
+                reporter_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                reason TEXT NOT NULL CHECK (reason IN ('spam', 'copyright', 'unsafe', 'harassment', 'other')),
+                details TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'PENDING'
+                    CHECK (status IN ('PENDING', 'IN_REVIEW', 'RESOLVED', 'REJECTED')),
+                admin_note TEXT NOT NULL DEFAULT '',
+                action TEXT,
+                created_at TEXT NOT NULL,
+                reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                reviewed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS collection_moderation_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                collection_id INTEGER NOT NULL,
+                action TEXT NOT NULL CHECK (action IN ('hidden', 'deleted')),
+                admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS collection_publish_restrictions (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                restricted_until TEXT NOT NULL,
+                strike_count INTEGER NOT NULL DEFAULT 0,
+                reason TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_problem_sets_user_updated
                 ON problem_sets(user_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_problem_set_items_order
+                ON problem_set_items(set_id, position, id);
+            CREATE INDEX IF NOT EXISTS idx_problem_set_likes_set
+                ON problem_set_likes(set_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_problem_collection_reports_status
+                ON problem_collection_reports(status, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_problem_collection_reports_owner
+                ON problem_collection_reports(collection_owner_user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_problem_collection_reports_reporter
+                ON problem_collection_reports(reporter_user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_collection_moderation_user_date
+                ON collection_moderation_events(user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_problem_set_items_order
                 ON problem_set_items(set_id, position, id);
 
@@ -426,6 +480,21 @@ def init_db():
                 ON attempts(user_id, problem_id);
             """
         )
+
+        # Community publishing is additive; existing collections remain private.
+        problem_set_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(problem_sets)").fetchall()
+        }
+        problem_set_migrations = {
+            "visibility": "ALTER TABLE problem_sets ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'",
+            "published_at": "ALTER TABLE problem_sets ADD COLUMN published_at TEXT",
+            "moderation_status": "ALTER TABLE problem_sets ADD COLUMN moderation_status TEXT NOT NULL DEFAULT 'active'",
+            "moderated_at": "ALTER TABLE problem_sets ADD COLUMN moderated_at TEXT",
+        }
+        for column, statement in problem_set_migrations.items():
+            if column not in problem_set_columns:
+                db.execute(statement)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_problem_sets_visibility ON problem_sets(visibility, published_at DESC)")
 
         # Problem difficulty metadata is additive so existing hosted databases
         # can be upgraded without recreating the problem bank.

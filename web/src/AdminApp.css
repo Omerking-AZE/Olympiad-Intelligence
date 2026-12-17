@@ -128,3 +128,21 @@
 
 .oi-admin-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:760px){.oi-admin-heading-actions{width:100%}.oi-admin-heading-actions>*{flex:1}}
+
+/* Community collection moderation */
+.oi-admin-community-list{display:grid;gap:14px}
+.oi-admin-community-report{display:grid;gap:14px}
+.oi-admin-community-report-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.oi-admin-community-report-meta>div{display:grid;gap:4px;padding:12px;border:1px solid var(--admin-line,var(--oi-line));border-radius:10px;background:rgba(255,255,255,.025)}
+.oi-admin-community-report-meta small,.oi-admin-community-report-meta span{color:var(--admin-muted,#8993aa);font-size:10px;overflow-wrap:anywhere}
+.oi-admin-community-report-meta b{font-size:12px;overflow-wrap:anywhere}
+.oi-admin-community-note{display:grid;gap:7px;color:var(--admin-muted,#8993aa);font-size:11px;font-weight:700}
+.oi-admin-community-note textarea{width:100%;box-sizing:border-box;resize:vertical;padding:11px 12px;border:1px solid var(--admin-line,#29334a);border-radius:9px;background:#0c1526;color:#edf1fb;font:12px/1.5 inherit}
+.oi-admin-community-action-note{margin:0;color:#c6b8ff;font-size:11px}
+.oi-admin-community-actions{display:flex;flex-wrap:wrap;gap:9px}
+.oi-admin-community-actions button{padding:9px 12px;border:1px solid #34415b;border-radius:9px;background:rgba(255,255,255,.04);color:#e2e8f6;font-size:10px;font-weight:700;cursor:pointer}
+.oi-admin-community-actions button:disabled{opacity:.5;cursor:wait}
+.oi-admin-community-actions .oi-admin-community-hide{border-color:rgba(225,166,87,.35);background:rgba(225,166,87,.08);color:#f3cb91}
+.oi-admin-community-actions .oi-admin-community-delete{border-color:rgba(255,110,124,.35);background:rgba(255,90,108,.08);color:#ffb2ba}
+.oi-admin-community-actions .oi-admin-community-dismiss{border-color:rgba(130,190,170,.28);color:#a9dfcb}
+@media(max-width:640px){.oi-admin-community-report-meta{grid-template-columns:1fr}.oi-admin-community-actions{display:grid;grid-template-columns:1fr}.oi-admin-community-actions button{width:100%}}

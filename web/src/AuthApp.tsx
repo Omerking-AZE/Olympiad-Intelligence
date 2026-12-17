@@ -15,7 +15,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean; competitions?: string[] };
-type Tab = "home" | "overview" | "practice" | "sets" | "profile" | "card" | "settings";
+type Tab = "home" | "overview" | "practice" | "sets" | "community" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -894,6 +894,8 @@ type ProblemSetSummary = {
   items_count: number;
   created_at: string;
   updated_at: string;
+  visibility: "private" | "public" | "hidden";
+  published_at?: string | null;
 };
 type ProblemSetItem = {
   problem_id: string;
@@ -1088,6 +1090,26 @@ function CustomProblemSetsPage() {
     }
   }
 
+  async function togglePublishing() {
+    if (selectedId === null || !detail || busy || detail.set.visibility === "hidden") return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    const action = detail.set.visibility === "public" ? "unpublish" : "publish";
+    try {
+      await api("/api/problem-sets/" + selectedId + "/" + action, {
+        method: "POST", body: JSON.stringify({}),
+      });
+      await loadSelectedSet(selectedId);
+      await loadSets(selectedId);
+      setSuccess(action === "publish" ? t("Your collection is now public.") : t("Your collection is private."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not update collection visibility."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function deleteSet() {
     if (selectedId === null || busy || !window.confirm(t("Delete this problem set and all its saved entries?"))) return;
     setBusy(true);
@@ -1158,6 +1180,10 @@ function CustomProblemSetsPage() {
             </label>
             {detailLoading ? <p className="oi-custom-state">{t("Loading…")}</p> : detail && (
               <>
+                <div className="oi-community-visibility-row">
+                  <span>{t("Visibility")}: <b>{detail.set.visibility === "public" ? t("Public") : detail.set.visibility === "hidden" ? t("Hidden by moderator") : t("Private")}</b></span>
+                  {detail.set.visibility !== "hidden" && <button type="button" className="oi-secondary-cta" disabled={busy || detail.items.length === 0} onClick={() => void togglePublishing()}>{detail.set.visibility === "public" ? t("Make private") : t("Publish collection")}</button>}
+                </div>
                 <form className="oi-custom-set-edit" onSubmit={(event) => void updateSet(event)}>
                   <div className="oi-custom-set-edit-fields">
                     <label>{t("Set name")}<input value={editName} onChange={(event) => setEditName(event.target.value)} minLength={3} maxLength={80} required /></label>
@@ -1205,6 +1231,253 @@ function CustomProblemSetsPage() {
         {error && <p className="oi-daily-error" role="alert">{error}</p>}
         {success && <p className="oi-custom-success" role="status">{success}</p>}
       </article>
+    </section>
+  );
+}
+
+
+type PublicCollectionSummary = {
+  id: number;
+  name: string;
+  description: string;
+  creator_name: string;
+  published_at: string;
+  problem_count: number;
+  likes_count: number;
+  average_difficulty: number;
+  topics: string[];
+  liked_by_me: boolean;
+};
+type PublicCollectionItem = {
+  problem_id: string;
+  position: number;
+  title: string;
+  competition?: string | null;
+  domain?: string | null;
+  difficulty_score: number;
+};
+type PublicCollectionDetail = PublicCollectionSummary & {
+  items: PublicCollectionItem[];
+};
+
+function CommunityCollectionsPage({ onOpenMySets }: { onOpenMySets: () => void }) {
+  const { t } = useLanguage();
+  const [collections, setCollections] = useState<PublicCollectionSummary[]>([]);
+  const [selected, setSelected] = useState<PublicCollectionDetail | null>(null);
+  const [query, setQuery] = useState("");
+  const [topic, setTopic] = useState("");
+  const [competition, setCompetition] = useState("");
+  const [difficulty, setDifficulty] = useState("");
+  const [sort, setSort] = useState("popular");
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("spam");
+  const [reportDetails, setReportDetails] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+
+  async function loadCollections(filters?: { query: string; topic: string; competition: string; difficulty: string; sort: string; page: number }) {
+    const current = filters || { query, topic, competition, difficulty, sort, page };
+    const params = new URLSearchParams({
+      q: current.query, topic: current.topic, competition: current.competition,
+      difficulty: current.difficulty, sort: current.sort, page: String(current.page),
+    });
+    setLoading(true);
+    setError("");
+    try {
+      const result = await api<{ collections: PublicCollectionSummary[]; total: number; page: number; pages: number }>(
+        "/api/community-collections?" + params.toString()
+      );
+      setCollections(result.collections);
+      setTotal(result.total);
+      setPage(result.page);
+      setPages(result.pages);
+      setSelected(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Community collections could not be loaded."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    api<{ collections: PublicCollectionSummary[]; total: number; page: number; pages: number }>("/api/community-collections")
+      .then((result) => {
+        if (!mounted) return;
+        setCollections(result.collections);
+        setTotal(result.total);
+        setPage(result.page);
+        setPages(result.pages);
+      })
+      .catch((reason) => {
+        if (mounted) setError(reason instanceof Error ? t(reason.message) : t("Community collections could not be loaded."));
+      })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [t]);
+
+  async function openCollection(id: number) {
+    setSelected(null);
+    setDetailLoading(true);
+    setError("");
+    setSuccess("");
+    try {
+      const result = await api<{ collection: PublicCollectionDetail }>("/api/community-collections/" + id);
+      setSelected(result.collection);
+      setReportOpen(false);
+      setReportDetails("");
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("This collection is no longer available."));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function toggleLike(id: number) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ liked: boolean; likes_count: number }>("/api/community-collections/" + id + "/like", {
+        method: "POST", body: JSON.stringify({}),
+      });
+      setCollections((current) => current.map((item) => item.id === id
+        ? { ...item, liked_by_me: result.liked, likes_count: result.likes_count }
+        : item));
+      setSelected((current) => current?.id === id
+        ? { ...current, liked_by_me: result.liked, likes_count: result.likes_count }
+        : current);
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Sign in to like a collection."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyCollection() {
+    if (!selected || busy) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      const result = await api<{ set_id: number; name: string; items_count: number }>(
+        "/api/community-collections/" + selected.id + "/copy",
+        { method: "POST", body: JSON.stringify({}) },
+      );
+      setSuccess(t("Copied to My Sets.") + " " + result.name);
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("Could not copy this collection."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || busy) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api("/api/community-collections/" + selected.id + "/report", {
+        method: "POST",
+        body: JSON.stringify({ reason: reportReason, details: reportDetails }),
+      });
+      setReportOpen(false);
+      setReportDetails("");
+      setSuccess(t("Report sent for review."));
+    } catch (reason) {
+      setError(reason instanceof Error ? t(reason.message) : t("The report could not be submitted."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const collectionCards = collections.map((item) => (
+    <article className="oi-community-card" key={item.id}>
+      <div className="oi-community-card-top">
+        <span>{t("PUBLIC COLLECTION")}</span>
+        <strong>{item.problem_count} {t("problems")}</strong>
+      </div>
+      <h3>{item.name}</h3>
+      {item.description && <p>{item.description}</p>}
+      <div className="oi-community-topics">{item.topics.map((value) => <span key={value}>{value}</span>)}</div>
+      <div className="oi-community-card-meta">
+        <span>{t("Created by")} <b>{item.creator_name}</b></span>
+        <span>{t("Average difficulty")} · {Math.round(item.average_difficulty)}</span>
+      </div>
+      <div className="oi-community-card-actions">
+        <button type="button" className="oi-secondary-cta" onClick={() => void openCollection(item.id)}>{t("View collection")}</button>
+        <button type="button" className={"oi-community-like" + (item.liked_by_me ? " is-liked" : "")} disabled={busy} onClick={() => void toggleLike(item.id)}>{item.liked_by_me ? "♥" : "♡"} {item.likes_count}</button>
+      </div>
+    </article>
+  ));
+
+  return (
+    <section className="oi-community-page">
+      <div className="oi-section-heading">
+        <div><span className="oi-eyebrow">{t("SHARED BY THE COMMUNITY")}</span><h2>{t("Community collections")}</h2><p>{t("Browse, like and copy public problem sets into your own library.")}</p></div>
+        <div className="oi-problem-count"><strong>{total}</strong><span>{t("PUBLIC COLLECTIONS")}</span></div>
+      </div>
+
+      <form className="oi-panel oi-community-filters" onSubmit={(event) => { event.preventDefault(); void loadCollections({ query, topic, competition, difficulty, sort, page: 1 }); }}>
+        <label>{t("Search collections")}<input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={120} placeholder={t("Search by title, description or problem…")} /></label>
+        <label>{t("Topic")}<input value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={80} placeholder={t("Any topic")} /></label>
+        <label>{t("Competition")}<input value={competition} onChange={(event) => setCompetition(event.target.value)} maxLength={100} placeholder={t("Any competition")} /></label>
+        <label>{t("Difficulty")}<select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}><option value="">{t("Any difficulty")}</option><option value="easy">{t("Easy")}</option><option value="intermediate">{t("Intermediate")}</option><option value="advanced">{t("Advanced")}</option></select></label>
+        <label>{t("Sort")}<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="popular">{t("Most liked")}</option><option value="recent">{t("Recently published")}</option></select></label>
+        <button type="submit" className="oi-primary-cta compact" disabled={loading}>{loading ? t("Searching…") : t("Search")}</button>
+      </form>
+
+      {error && <p className="oi-daily-error" role="alert">{error}</p>}
+      {success && <p className="oi-custom-success" role="status">{success}</p>}
+      <div className="oi-community-grid">
+        {loading ? <p className="oi-custom-state">{t("Loading…")}</p> : collections.length === 0 ? <div className="oi-empty-bank"><span>∑</span><strong>{t("No public collections match these filters.")}</strong><p>{t("Try a broader search or a different filter.")}</p></div> : collectionCards}
+      </div>
+      {!loading && pages > 1 && <div className="oi-community-pagination">
+        <span>{t("Page")} {page} / {pages} · {total.toLocaleString()} {t("PUBLIC COLLECTIONS")}</span>
+        <div>
+          <button type="button" disabled={page <= 1} onClick={() => void loadCollections({ query, topic, competition, difficulty, sort, page: page - 1 })}>{t("Previous")}</button>
+          <button type="button" disabled={page >= pages} onClick={() => void loadCollections({ query, topic, competition, difficulty, sort, page: page + 1 })}>{t("Next")}</button>
+        </div>
+      </div>}
+
+      {detailLoading && <article className="oi-panel oi-community-detail"><p>{t("Loading…")}</p></article>}
+      {selected && (
+        <article className="oi-panel oi-community-detail">
+          <div className="oi-panel-heading">
+            <div><span className="oi-eyebrow">{t("PUBLIC COLLECTION")}</span><h2>{selected.name}</h2><p>{t("Created by")} {selected.creator_name} · {selected.problem_count} {t("problems")}</p></div>
+            <button type="button" className="oi-secondary-cta" onClick={() => setSelected(null)}>{t("Close")}</button>
+          </div>
+          {selected.description && <p className="oi-community-description">{selected.description}</p>}
+          <div className="oi-community-topics">{selected.topics.map((value) => <span key={value}>{value}</span>)}</div>
+          <div className="oi-community-detail-actions">
+            <button type="button" className="oi-primary-cta compact" disabled={busy} onClick={() => void copyCollection()}>{busy ? t("Saving…") : t("Copy to My Sets")}</button>
+            <button type="button" className={"oi-community-like" + (selected.liked_by_me ? " is-liked" : "")} disabled={busy} onClick={() => void toggleLike(selected.id)}>{selected.liked_by_me ? "♥" : "♡"} {selected.likes_count} · {t("Like")}</button>
+            <button type="button" className="oi-text-button" onClick={() => setReportOpen((open) => !open)}>{t("Report collection")}</button>
+          </div>
+          {reportOpen && <form className="oi-community-report" onSubmit={(event) => void submitReport(event)}>
+            <label>{t("Reason")}<select value={reportReason} onChange={(event) => setReportReason(event.target.value)}><option value="spam">{t("Spam or misleading")}</option><option value="copyright">{t("Copyright concern")}</option><option value="unsafe">{t("Unsafe content")}</option><option value="harassment">{t("Harassment")}</option><option value="other">{t("Other")}</option></select></label>
+            <label>{t("Details (optional)")}<textarea rows={3} maxLength={800} value={reportDetails} onChange={(event) => setReportDetails(event.target.value)} /></label>
+            <button type="submit" className="oi-secondary-cta" disabled={busy}>{busy ? t("Submitting…") : t("Submit report")}</button>
+          </form>}
+          <div className="oi-custom-set-items">
+            <div className="oi-custom-set-items-heading"><h4>{t("Problems in this collection")}</h4><span>{selected.items.length}</span></div>
+            {selected.items.map((item, index) => <div className="oi-custom-set-item" key={item.problem_id}>
+              <span className="oi-custom-set-item-index">{String(index + 1).padStart(2, "0")}</span>
+              <div><strong>{item.title}</strong><small>{item.competition || t("Olympiad mathematics")} · {item.domain || t("Mathematics")} · {Math.round(item.difficulty_score)}</small></div>
+              <span className="oi-community-problem-id">{item.problem_id}</span>
+            </div>)}
+          </div>
+          <button type="button" className="oi-community-open-sets" onClick={onOpenMySets}>{t("Open My Sets")}</button>
+        </article>
+      )}
     </section>
   );
 }
@@ -2003,7 +2276,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   const [user,setUser]=useState<User|null>(initialSession);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "home" || requested === "overview" || requested === "practice" || requested === "sets" || requested === "profile" || requested === "card" || requested === "settings"
+    return requested === "home" || requested === "overview" || requested === "practice" || requested === "sets" || requested === "community" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "home";
   });
@@ -2044,6 +2317,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
         <button className={tab==="sets"?"active":""} onClick={()=>setTab("sets")} type="button">{t("My sets")}</button>
+        <button className={tab==="community"?"active":""} onClick={()=>setTab("community")} type="button">{t("Community")}</button>
       </nav>
       <div className="oi-platform-user">
         <div className="oi-account-menu">
@@ -2080,6 +2354,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       </section>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="sets"&&<CustomProblemSetsPage/>}
+      {tab==="community"&&<CommunityCollectionsPage onOpenMySets={()=>setTab("sets")}/>}
       {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")} onCard={()=>setTab("card")}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
       {tab==="settings"&&profile&&<ProfileSettings profile={profile} onProfileUpdated={(updated)=>{setProfile(updated);setUser(current=>current?{...current,display_name:updated.student_name}:current);}}/>}
