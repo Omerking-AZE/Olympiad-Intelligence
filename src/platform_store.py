@@ -451,6 +451,40 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_problem_set_items_order
                 ON problem_set_items(set_id, position, id);
 
+
+            CREATE TABLE IF NOT EXISTS solution_notebooks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
+                share_token TEXT UNIQUE,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS solution_notebook_pages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                notebook_id INTEGER NOT NULL REFERENCES solution_notebooks(id) ON DELETE CASCADE,
+                page_number INTEGER NOT NULL,
+                title TEXT NOT NULL DEFAULT 'Untitled page',
+                background TEXT NOT NULL DEFAULT 'squared'
+                    CHECK (background IN ('squared', 'lined', 'dotted', 'blank')),
+                content_json TEXT NOT NULL DEFAULT '{"text":"","latex":"","strokes":[]}',
+                visibility TEXT NOT NULL DEFAULT 'private'
+                    CHECK (visibility IN ('private', 'shared')),
+                share_token TEXT UNIQUE,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (notebook_id, page_number)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_solution_notebooks_user_updated
+                ON solution_notebooks(user_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_solution_notebook_pages_order
+                ON solution_notebook_pages(notebook_id, page_number, id);
+            CREATE INDEX IF NOT EXISTS idx_solution_notebook_pages_share
+                ON solution_notebook_pages(visibility, share_token);
+
             CREATE TABLE IF NOT EXISTS admin_audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
