@@ -656,6 +656,7 @@ function MockContestCard() {
   const { t } = useLanguage();
   const [contests, setContests] = useState<MockContestSummary[]>([]);
   const [examDays, setExamDays] = useState(1);
+  const [generationMode, setGenerationMode] = useState<"system" | "student">("system");
   const [active, setActive] = useState<ActiveMockDay | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [remaining, setRemaining] = useState("");
@@ -669,6 +670,7 @@ function MockContestCard() {
   const requiredProblemCount = examDays === 1 ? 4 : 6;
 
   useEffect(() => {
+    if (generationMode !== "student") return;
     let mounted = true;
     const timer = window.setTimeout(() => {
       setOptionsLoading(true);
@@ -683,7 +685,7 @@ function MockContestCard() {
       });
     }, selectionQuery.trim() ? 220 : 0);
     return () => { mounted = false; window.clearTimeout(timer); };
-  }, [selectionQuery]);
+  }, [generationMode, selectionQuery]);
 
   function toggleSelectedProblem(problem: MockProblemOption) {
     setSelectedProblems((current) => {
@@ -762,13 +764,17 @@ function MockContestCard() {
     setBusy(true);
     setError("");
     try {
-      if (selectedProblems.length !== requiredProblemCount) {
+      if (generationMode === "student" && selectedProblems.length !== requiredProblemCount) {
         setError("Select exactly " + requiredProblemCount + " problems before starting.");
         return;
       }
+      const startPayload: { exam_days: number; problem_ids?: string[] } = { exam_days: examDays };
+      if (generationMode === "student") {
+        startPayload.problem_ids = selectedProblems.map((item) => item.problem_id);
+      }
       const result = await api<{ contest_id: number; exam_days: number }>("/api/mock-contests/start", {
         method: "POST",
-        body: JSON.stringify({ exam_days: examDays, problem_ids: selectedProblems.map((item) => item.problem_id) }),
+        body: JSON.stringify(startPayload),
       });
       await openDay(result.contest_id, 1, result.exam_days);
       await refresh();
@@ -904,6 +910,32 @@ function MockContestCard() {
       ) : (
         <>
           <p>{t("Choose a realistic olympiad-style mock exam. Every exam day has its own 4.5-hour timer.")}</p>
+          <div className="oi-mock-picker-heading">
+            <div><span className="oi-eyebrow">{t("MOCK GENERATOR")}</span><h3>{t("Choose generation mode")}</h3></div>
+          </div>
+          <div className="oi-mock-mode">
+            <button
+              type="button"
+              className={generationMode === "system" ? "is-active" : ""}
+              aria-pressed={generationMode === "system"}
+              onClick={() => { setGenerationMode("system"); setSelectedProblems([]); setPreviewProblemId(null); }}
+            >
+              <strong>System Generated Mock</strong>
+              <span>{t("Automatically selects a balanced set of olympiad problems.")}</span>
+            </button>
+            <button
+              type="button"
+              className={generationMode === "student" ? "is-active" : ""}
+              aria-pressed={generationMode === "student"}
+              onClick={() => { setGenerationMode("student"); setSelectedProblems([]); setPreviewProblemId(null); }}
+            >
+              <strong>Student Generated Mock</strong>
+              <span>{t("Browse the problem bank and choose every question yourself.")}</span>
+            </button>
+          </div>
+          <div className="oi-mock-picker-heading">
+            <div><span className="oi-eyebrow">{t("EXAM LENGTH")}</span><h3>{t("Choose exam duration")}</h3></div>
+          </div>
           <div className="oi-mock-mode">
             <button
               type="button"
@@ -924,7 +956,7 @@ function MockContestCard() {
               <span>3 + 3 {t("problems")} · 4.5 {t("hours each day")}</span>
             </button>
           </div>
-          <section className="oi-mock-picker">
+          {generationMode === "student" ? <section className="oi-mock-picker">
             <div className="oi-mock-picker-heading">
               <div><span className="oi-eyebrow">{t("BUILD YOUR PAPER")}</span><h3>{t("Select your mock problems")}</h3></div>
               <strong>{selectedProblems.length} / {requiredProblemCount}</strong>
@@ -959,8 +991,15 @@ function MockContestCard() {
                 onClose={() => setPreviewProblemId(null)}/> : null;
             })()}
             <p className="oi-mock-picker-hint">{t("One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).")}</p>
-          </section>
-          <button className="oi-primary-cta" type="button" disabled={busy || selectedProblems.length !== requiredProblemCount} onClick={() => void startExam()}>
+          </section> : (
+            <p className="oi-mock-picker-hint">{t("The system will choose the questions automatically, balancing olympiad topics and increasing difficulty.")}</p>
+          )}
+          <button
+            className="oi-primary-cta"
+            type="button"
+            disabled={busy || (generationMode === "student" && selectedProblems.length !== requiredProblemCount)}
+            onClick={() => void startExam()}
+          >
             {t("Create mock exam")}
           </button>
 
