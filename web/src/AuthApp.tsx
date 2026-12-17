@@ -2291,8 +2291,6 @@ function PracticeBank({ onProfileUpdated }: { onProfileUpdated:(profile:StudentI
   const [selected,setSelected]=useState<Problem|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
-  const [accountMenuOpen,setAccountMenuOpen]=useState(false);
-  const accountMenuRef=useRef<HTMLDivElement|null>(null);
   const pageSize=24;
   const ratingOptions=Array.from({length:10},(_,index)=>({value:`${index*10}-${(index+1)*10}`,label:`${index*10}–${(index+1)*10}`}));
   const domains=["","Algebra","Geometry","Number Theory","Discrete","Combinatorics","Calculus"];
@@ -2437,6 +2435,8 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       : "home";
   });
   const [error,setError]=useState("");
+  const [accountMenuOpen,setAccountMenuOpen]=useState(false);
+  const accountMenuRef=useRef<HTMLDivElement|null>(null);
 
   useEffect(() => {
     const url = new URL(window.location.href);
