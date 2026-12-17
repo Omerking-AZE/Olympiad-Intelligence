@@ -28,6 +28,7 @@ from urllib.request import Request, urlopen
 
 from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, ensure_session_secret, init_db
 from notebook_api import handle_notebook_get, handle_notebook_post
+from overview_api import handle_overview_get
 
 HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
@@ -1191,6 +1192,9 @@ class PlatformHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if path == "/api/overview":
+            handle_overview_get(self, parsed.query)
+            return
         if handle_notebook_get(self, path):
             return
         if path == "/api/health":
