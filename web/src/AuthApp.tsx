@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";

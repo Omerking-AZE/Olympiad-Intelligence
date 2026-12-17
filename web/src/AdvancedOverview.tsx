@@ -113,7 +113,6 @@ export default function AdvancedOverview({ profile, onProblemBank }: {
     return [...Array.from({ length: pad }, () => null), ...data.calendar];
   }, [data]);
   const highest = data?.records.highest_rating;
-  const hasPractice = Boolean(data && data.summary.attempts > 0);
 
   function applyRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
