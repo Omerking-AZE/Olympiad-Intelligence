@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
-import { downloadElementsAsPdf } from "./utils/downloadPdf";
+import { openPdfPrintWindow, printElementsAsPdf } from "./utils/downloadPdf";
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
@@ -1262,13 +1262,23 @@ function CustomProblemSetsPage() {
     if (!currentDetail || pdfBusy || !root) return;
     setPdfBusy(true);
     setError("");
+    let printWindow: Window | null = null;
     try {
+      printWindow = openPdfPrintWindow();
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const pages = Array.from(root.querySelectorAll<HTMLElement>(".oi-custom-set-pdf-page"));
-      await downloadElementsAsPdf(pages, currentDetail.set.name || "olympiad-intelligence-problem-set");
+      await printElementsAsPdf(
+        pages,
+        currentDetail.set.name || "olympiad-intelligence-problem-set",
+        printWindow,
+      );
+      printWindow = null;
     } catch (reason) {
+      if (printWindow && !printWindow.closed) printWindow.close();
       setError(reason instanceof Error ? reason.message : t("PDF export failed."));
-    } finally { setPdfBusy(false); }
+    } finally {
+      setPdfBusy(false);
+    }
   }
 
   return (
@@ -1354,7 +1364,8 @@ function CustomProblemSetsPage() {
                 </div>
 
                 <div className="oi-custom-set-items">
-                  <div className="oi-custom-set-items-heading"><h4>{t("Problems in this set")}</h4><div><span>{detail.items.length} / 250</span><button type="button" className="oi-secondary-cta" disabled={!detail.items.length || pdfBusy} onClick={() => void downloadSetPdf()}>{pdfBusy ? t("Preparing PDF…") : t("Download PDF")}</button></div></div>
+                  <div className="oi-custom-set-items-heading"><h4>{t("Problems in this set")}</h4><div><span>{detail.items.length} / 250</span><button type="button" className="oi-secondary-cta" disabled={!detail.items.length || pdfBusy} onClick={() => void downloadSetPdf()}>{pdfBusy ? t("Preparing PDF…") : t("Print / Save as PDF")}</button></div></div>
+                  <small className="oi-pdf-print-hint">{t("Use “Save as PDF” in the print dialog to download the paper.")}</small>
                   {detail.items.length === 0 ? <p className="oi-custom-state">{t("This set is empty. Search the Problem Bank above and add problems.")}</p> :
                     detail.items.map((item, index) => <div className="oi-custom-set-item" key={item.problem_id}>
                       <span className="oi-custom-set-item-index">{String(index + 1).padStart(2, "0")}</span>
