@@ -373,12 +373,21 @@ def build_overview_payload(db, user_id, start, end, view="weekly"):
 
     recommendations = []
     if not total_attempts:
-        recommendations.append({
-            "kind": "get_started",
-            "title": "Record your first problem attempt",
-            "reason": "There is not enough recorded practice to identify a reliable strength or weakness yet.",
-            "evidence": "No problem attempts are recorded in this date range.",
-        })
+        if measured_all:
+            lifetime_attempts = sum(item["total_attempts"] for item in measured_all)
+            recommendations.append({
+                "kind": "resume_practice",
+                "title": "Resume your practice",
+                "reason": "You have earlier practice records, but no attempts in the selected date range.",
+                "evidence": str(lifetime_attempts) + " total attempts recorded before or outside this period.",
+            })
+        else:
+            recommendations.append({
+                "kind": "get_started",
+                "title": "Record your first problem attempt",
+                "reason": "There is not enough recorded practice to identify a reliable strength or weakness yet.",
+                "evidence": "No problem attempts are recorded in this date range.",
+            })
     elif not measured_all:
         recommendations.append({
             "kind": "build_evidence",
@@ -445,7 +454,7 @@ def build_overview_payload(db, user_id, start, end, view="weekly"):
         "calendar": calendar,
         "activity_buckets": activity_buckets,
         "contest_performance": {
-            "weekly": daily_scores[:30] and [item for item in daily_scores if item["kind"] == "weekly"] or [],
+            "weekly": [item for item in daily_scores if item["kind"] == "weekly"][:30],
             "mock": [item for item in daily_scores if item["kind"] == "mock"],
         },
         "weaknesses": weaknesses,

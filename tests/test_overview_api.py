@@ -62,10 +62,14 @@ class TestOverviewAnalytics(unittest.TestCase):
         self._problem("p2", "Algebra 2", "algebra", '["Equations"]')
         self._problem("p3", "Geometry 1", "geometry", '["Triangles"]')
         self._problem("p4", "Number theory 1", "number_theory", '["Divisibility"]')
+        self._problem("p5", "Geometry 2", "geometry", '["Triangles"]')
+        self._problem("p6", "Geometry 3", "geometry", '["Triangles"]')
         self._attempt(self.one, "p1", "solved", "algebra", 61, 2026, 12, 1, 60)
         self._attempt(self.one, "p2", "attempted", "algebra", 59, 2026, 12, 2, 61)
         self._attempt(self.one, "p3", "solved", "geometry", 66, 2026, 12, 2, 64)
         self._attempt(self.one, "p4", "attempted", "number_theory", 54, 2026, 12, 4, 52)
+        self._attempt(self.one, "p5", "attempted", "geometry", 52, 2026, 12, 5, 50)
+        self._attempt(self.one, "p6", "attempted", "geometry", 53, 2026, 12, 6, 51)
         self._attempt(self.two, "p1", "solved", "algebra", 99, 2026, 12, 2, 98)
         self.db.execute(
             "INSERT INTO skill_ratings(user_id,skill_key,rating,attempts,solved) VALUES (?,?,?,?,?)",
@@ -73,7 +77,7 @@ class TestOverviewAnalytics(unittest.TestCase):
         )
         self.db.execute(
             "INSERT INTO skill_ratings(user_id,skill_key,rating,attempts,solved) VALUES (?,?,?,?,?)",
-            (self.one, "geometry", 66, 1, 1),
+            (self.one, "geometry", 53, 3, 1),
         )
         self.db.execute(
             "INSERT INTO skill_ratings(user_id,skill_key,rating,attempts,solved) VALUES (?,?,?,?,?)",
@@ -151,7 +155,7 @@ class TestOverviewAnalytics(unittest.TestCase):
         data = build_overview_payload(
             self.db, self.one, date(2026, 12, 1), date(2026, 12, 31), "weekly"
         )
-        self.assertEqual(data["summary"]["attempts"], 4)
+        self.assertEqual(data["summary"]["attempts"], 6)
         self.assertEqual(data["summary"]["solved"], 2)
         self.assertEqual(data["summary"]["solve_rate"], 50.0)
         self.assertEqual(data["skills"][0]["attempts"], 2)
@@ -178,6 +182,7 @@ class TestOverviewAnalytics(unittest.TestCase):
         weakness_keys = {item["skill"] for item in data["weaknesses"]}
         self.assertTrue(unknown_keys.isdisjoint(weakness_keys))
         self.assertTrue(any(item["kind"] == "explore_skill" for item in data["recommendations"]))
+        self.assertTrue(any(item["kind"] == "focus_skill" and item["skill"] == "geometry" for item in data["recommendations"]))
 
     def test_weekly_and_monthly_activity_buckets_are_available(self):
         weekly = build_overview_payload(
