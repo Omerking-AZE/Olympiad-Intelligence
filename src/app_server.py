@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlparse
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import Request, urlopen
 
 from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, ensure_session_secret, init_db
 from notebook_api import handle_notebook_get, handle_notebook_post
@@ -866,57 +866,26 @@ def image_urls_from_json(value):
     return result
 
 
-def is_trusted_external_problem_image_url(raw_url):
-    """Return whether a URL is an HTTPS Hugging Face image endpoint."""
-    try:
-        value = str(raw_url or "")
-        parsed = urlparse(value)
-        host = (parsed.hostname or "").lower()
-        allowed_host = (
-            host == "huggingface.co" or host.endswith(".huggingface.co")
-            or host == "hf.co" or host.endswith(".hf.co")
-        )
-        return bool(
-            len(value) <= 4096
-            and parsed.scheme == "https"
-            and allowed_host
-            and not parsed.username
-            and not parsed.password
-            and parsed.port is None
-        )
-    except (TypeError, ValueError):
-        return False
-
-
-class _TrustedImageRedirectHandler(HTTPRedirectHandler):
-    """Reject redirect targets before urllib makes a request to them."""
-
-    def redirect_request(self, request, response, code, message, headers, new_url):
-        if not is_trusted_external_problem_image_url(new_url):
-            return None
-        return super().redirect_request(request, response, code, message, headers, new_url)
-
-
 def fetch_trusted_external_problem_image(raw_url):
-    """Fetch a bounded raster image from Hugging Face without following unsafe redirects."""
-    if not is_trusted_external_problem_image_url(raw_url):
-        return None
+    """Fetch a trusted MathNet/Hugging Face image for same-origin PDF export."""
     try:
+        parsed = urlparse(str(raw_url or ""))
+        host = (parsed.hostname or "").lower()
+        def allowed_host(value):
+            return (
+                value == "huggingface.co" or value.endswith(".huggingface.co")
+                or value == "hf.co" or value.endswith(".hf.co")
+            )
+        if parsed.scheme != "https" or not allowed_host(host) or parsed.username or parsed.password or parsed.port or len(str(raw_url)) > 4096:
+            return None
         request = Request(str(raw_url), headers={
             "Accept": "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5",
             "User-Agent": "OlympiadIntelligence/1.0",
         })
-        opener = build_opener(_TrustedImageRedirectHandler())
-        with opener.open(request, timeout=15) as response:
-            if not is_trusted_external_problem_image_url(response.geturl()):
+        with urlopen(request, timeout=15) as response:
+            final = urlparse(response.geturl())
+            if final.scheme != "https" or not allowed_host((final.hostname or "").lower()):
                 return None
-            content_length = response.headers.get("Content-Length") if hasattr(response, "headers") else None
-            if content_length:
-                try:
-                    if int(content_length) > MAX_EXTERNAL_IMAGE_BYTES:
-                        return None
-                except ValueError:
-                    return None
             content = response.read(MAX_EXTERNAL_IMAGE_BYTES + 1)
         if not content or len(content) > MAX_EXTERNAL_IMAGE_BYTES:
             return None

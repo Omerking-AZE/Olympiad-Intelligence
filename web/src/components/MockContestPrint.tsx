@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import ProblemText from "./ProblemText";
 import { useRef, useState } from "react";
 import { useLanguage } from "../i18n";
-import { downloadElementsAsPdf } from "../utils/downloadPdf";
+import { openPdfPrintWindow, printElementsAsPdf } from "../utils/downloadPdf";
 import "./MockContestPrint.css";
 
 type PrintableQuestion = {
@@ -35,12 +35,20 @@ export default function MockContestPrint({
     if (busy) return;
     setBusy(true);
     setError("");
+    let printWindow: Window | null = null;
     try {
+      printWindow = openPdfPrintWindow();
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const root = pdfRootRef.current;
       if (!root) throw new Error("The mock contest paper is not ready for PDF export.");
-      await downloadElementsAsPdf(Array.from(root.querySelectorAll<HTMLElement>(".oi-mock-pdf-page")), "olympiad-intelligence-mock-contest");
+      await printElementsAsPdf(
+        Array.from(root.querySelectorAll<HTMLElement>(".oi-mock-pdf-page")),
+        "olympiad-intelligence-mock-contest",
+        printWindow,
+      );
+      printWindow = null;
     } catch (reason) {
+      if (printWindow && !printWindow.closed) printWindow.close();
       setError(reason instanceof Error ? reason.message : t("PDF export failed."));
     } finally {
       setBusy(false);
@@ -51,9 +59,10 @@ export default function MockContestPrint({
     <>
       <div className="oi-mock-print-actions">
         <button type="button" onClick={() => void exportPdf()} disabled={busy}>
-          {busy ? t("Preparing PDF…") : t("Download PDF")}
+          {busy ? t("Preparing PDF…") : t("Print / Save as PDF")}
         </button>
-        {error && <span role="alert">{error}</span>}
+        <span className="oi-mock-print-hint">{t("Use “Save as PDF” in the print dialog to download the paper.")}</span>
+        {error && <span role="alert">{error}</span>
       </div>
 
       {createPortal(

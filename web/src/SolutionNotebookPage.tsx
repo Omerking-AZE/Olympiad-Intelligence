@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { useLanguage } from "./i18n";
-import { downloadElementsAsPdf } from "./utils/downloadPdf";
+import { openPdfPrintWindow, printElementsAsPdf } from "./utils/downloadPdf";
 
 type StrokePoint = { x: number; y: number };
 type InkStroke = { points: StrokePoint[]; color: string; width: number };
@@ -400,15 +400,22 @@ export default function SolutionNotebookPage() {
     if (pdfBusy) return;
     setPdfBusy(true);
     setError("");
+    let printWindow: Window | null = null;
     try {
+      printWindow = openPdfPrintWindow();
       const saved = await savePage();
-      if (saved === false) return;
+      if (saved === false) {
+        if (!printWindow.closed) printWindow.close();
+        return;
+      }
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const root = pdfRootRef.current;
       if (!root) throw new Error("Notebook pages are not ready for PDF export.");
       const pages = Array.from(root.querySelectorAll<HTMLElement>(".oi-notebook-print-page"));
-      await downloadElementsAsPdf(pages, notebook?.title || "solution-notebook");
+      await printElementsAsPdf(pages, notebook?.title || "solution-notebook", printWindow);
+      printWindow = null;
     } catch (reason) {
+      if (printWindow && !printWindow.closed) printWindow.close();
       setError(reason instanceof Error ? reason.message : t("PDF export failed."));
     } finally {
       setPdfBusy(false);
@@ -479,8 +486,9 @@ export default function SolutionNotebookPage() {
         <div className="oi-notebook-export-list">
           <span>{t("PDF pages")}</span>
           {notebook.pages.map((page) => <label key={page.id}><input type="checkbox" checked={selectedForPdf.includes(page.id)} onChange={(event) => setSelectedForPdf((current) => event.target.checked ? [...current, page.id] : current.filter((id) => id !== page.id))}/>{page.title}</label>)}
-          <button type="button" onClick={() => void preparePdf()} disabled={pdfBusy || saving}>{pdfBusy ? t("Preparing PDF…") : t("Download PDF")}</button>
+          <button type="button" onClick={() => void preparePdf()} disabled={pdfBusy || saving}>{pdfBusy ? t("Preparing PDF…") : t("Print / Save as PDF")}</button>
           <small>{t("Choose pages above or leave all unchecked to export the full notebook.")}</small>
+          <small>{t("Use “Save as PDF” in the print dialog to download the paper.")}</small>
         </div>
       </aside>
       <div className="oi-notebook-editor">
