@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { StudentIntelligence } from "./types/student";
 import { useLanguage } from "./i18n";
 import "./AdvancedOverview.css";
@@ -89,20 +89,29 @@ export default function AdvancedOverview({ profile, onProblemBank }: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const result = await loadOverview(applied.start, applied.end, view);
-      setData(result);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Overview could not be loaded.");
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ start: applied.start, end: applied.end, view });
+    fetch("/api/overview?" + params.toString(), { credentials: "same-origin" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "Overview could not be loaded.");
+        return payload as OverviewPayload;
+      })
+      .then((result) => {
+        if (active) {
+          setData(result);
+          setError("");
+        }
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Overview could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, [applied, view]);
-
-  useEffect(() => { void refresh(); }, [refresh]);
 
   const maxBucket = useMemo(() => Math.max(1, ...(data?.activity_buckets.map((item) => item.count) || [1])), [data]);
   const maxDifficulty = useMemo(() => Math.max(1, ...(data?.difficulty.map((item) => item.attempts) || [1])), [data]);
@@ -120,6 +129,7 @@ export default function AdvancedOverview({ profile, onProblemBank }: {
       setError(t("The start date must be on or before the end date."));
       return;
     }
+    setLoading(true);
     setApplied({ start: startDate, end: endDate });
   }
 
@@ -138,8 +148,8 @@ export default function AdvancedOverview({ profile, onProblemBank }: {
         <label>{t("From")}<input type="date" value={startDate} max={endDate} onChange={(event) => setStartDate(event.target.value)} /></label>
         <label>{t("To")}<input type="date" value={endDate} min={startDate} onChange={(event) => setEndDate(event.target.value)} /></label>
         <div className="oi-overview-view-toggle" role="group" aria-label={t("Activity grouping")}>
-          <button type="button" className={view === "weekly" ? "active" : ""} onClick={() => setView("weekly")}>{t("Weekly")}</button>
-          <button type="button" className={view === "monthly" ? "active" : ""} onClick={() => setView("monthly")}>{t("Monthly")}</button>
+          <button type="button" className={view === "weekly" ? "active" : ""} onClick={() => { setLoading(true); setView("weekly"); }}>{t("Weekly")}</button>
+          <button type="button" className={view === "monthly" ? "active" : ""} onClick={() => { setLoading(true); setView("monthly"); }}>{t("Monthly")}</button>
         </div>
         <button type="submit" className="oi-secondary-cta" disabled={loading}>{t("Apply range")}</button>
       </form>

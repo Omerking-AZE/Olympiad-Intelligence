@@ -157,7 +157,7 @@ class TestOverviewAnalytics(unittest.TestCase):
         )
         self.assertEqual(data["summary"]["attempts"], 6)
         self.assertEqual(data["summary"]["solved"], 2)
-        self.assertEqual(data["summary"]["solve_rate"], 50.0)
+        self.assertEqual(data["summary"]["solve_rate"], 33.3)
         self.assertEqual(data["skills"][0]["attempts"], 2)
         self.assertEqual(data["records"]["highest_rating"], 66.0)
         self.assertEqual(data["records"]["longest_streak"], 2)
