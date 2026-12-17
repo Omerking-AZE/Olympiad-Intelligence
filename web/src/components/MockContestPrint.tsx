@@ -62,7 +62,7 @@ export default function MockContestPrint({
           {busy ? t("Preparing PDF…") : t("Print / Save as PDF")}
         </button>
         <span className="oi-mock-print-hint">{t("Use “Save as PDF” in the print dialog to download the paper.")}</span>
-        {error && <span role="alert">{error}</span>
+        {error && <span role="alert">{error}</span>}
       </div>
 
       {createPortal(
