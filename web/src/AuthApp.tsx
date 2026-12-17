@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
 import MockContestPrint from "./components/MockContestPrint";
 import SolutionNotebookPage from "./SolutionNotebookPage";
+import AdvancedOverview from "./AdvancedOverview";
 import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
@@ -2307,7 +2308,6 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   }, [initialSession]);
   async function logout(){try{await api("/api/auth/logout",{method:"POST",body:JSON.stringify({})});}catch{/* clear local view */}setUser(null);setProfile(null);setTab("home");onExit?.();}
   function authenticated(next:User){setUser(next);void refreshProfile().catch(reason=>setError(reason instanceof Error?reason.message:"Profile unavailable."));}
-  const greeting=useMemo(()=>{const first=profile?.student_name?.trim().split(/\s+/)[0];return first?t("Welcome, ")+first+".":t("Your mathematics, in focus.");},[profile?.student_name,t]);
   
   if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
   return <main className="oi-platform">
@@ -2338,22 +2338,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
     </header>
     <div className="oi-platform-content">
       {tab==="home"&&<HomePage onOverview={()=>setTab("overview")} onProblemBank={()=>setTab("practice")}/>}
-      {tab==="overview"&&profile&&<section className="oi-overview-page">
-        <div className="oi-welcome-heading"><div><span className="oi-eyebrow">{t("YOUR MATHEMATICS WORKSPACE")}</span><h1>{greeting}</h1><p>{t("Explore your skills, build a problem-solving record, and let your profile reflect the work you put in.")}</p></div><div className="oi-welcome-symbol">∑</div></div>
-        <div className="oi-stats-grid">
-          <article className="oi-stat-card oi-stat-primary"><span>{t("OVERALL RATING")}</span><strong>{profile.overall_rating}<small> OVR</small></strong><p>{tierFor(profile.overall_rating)} · {t("personal practice index")}</p></article>
-          <article className="oi-stat-card"><span>{t("PROBLEMS SOLVED")}</span><strong>{profile.problems_solved}</strong><p>{t("Marked as solved in your profile")}</p></article>
-          <article className="oi-stat-card"><span>{t("ATTEMPTS RECORDED")}</span><strong>{profile.problems_attempted}</strong><p>{t("Unique problems attempted")}</p></article>
-          <article className="oi-stat-card"><span>{t("SKILLS MEASURED")}</span><strong>{8-profile.unknown_skills.length}<small> / 8</small></strong><p>{t("Domains with recorded practice")}</p></article>
-        </div>
-        <div className="oi-overview-grid">
-          <article className="oi-panel"><div className="oi-panel-heading"><div><span className="oi-eyebrow">{t("SKILL MATRIX")}</span><h2>{t("Your mathematical profile")}</h2></div><button onClick={()=>setTab("card")} type="button">{t("View player card ↗")}</button></div>
-            <div className="oi-skill-bars">{SKILLS.map(([key,code,label])=>{const rating=Math.round(profile.skill_ratings?.[key]??55);const measured=!profile.unknown_skills.includes(key);return <div className="oi-skill-bar-row" key={key}><span>{code}</span><div><strong>{t(label)}</strong><div className="oi-skill-track"><i style={{width:rating+"%"}}/></div></div><b>{measured?rating:"—"}</b></div>;})}</div>
-          </article>
-          <article className="oi-panel oi-next-panel"><span className="oi-eyebrow">{t("YOUR NEXT STEP")}</span><div className="oi-next-icon">✦</div><h2>{t("One good problem at a time.")}</h2><p>{t("Practice across algebra, geometry, number theory, proof, and more. Every recorded attempt shapes your personal rating.")}</p><button type="button" className="oi-primary-cta" onClick={()=>setTab("practice")}>{t("Explore the problem bank ↗")}</button></article>
-        </div>
-        <div className="oi-profile-footnote"><span>✦</span><p>{t("Ratings are personal estimates from recorded practice, not official olympiad grades. New profiles begin from a neutral baseline and improve as evidence is collected.")}</p></div>
-      </section>}
+      {tab==="overview"&&profile&&<AdvancedOverview profile={profile} onProblemBank={()=>setTab("practice")}/>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="sets"&&<CustomProblemSetsPage/>}
       {tab==="community"&&<CommunityCollectionsPage onOpenMySets={()=>setTab("sets")}/>}
