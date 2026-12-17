@@ -62,7 +62,8 @@ function buildPdf(images: Uint8Array[]): Blob {
   const xrefOffset = length; let xref = "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
   offsets.slice(1).forEach((offset) => { xref += String(offset).padStart(10, "0") + " 00000 n \n"; });
   xref += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF"; chunks.push(encode(xref));
-  return new Blob(chunks, { type: "application/pdf" });
+  const bytes = join(chunks);
+  return new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" });
 }
 export async function downloadElementsAsPdf(elements: HTMLElement[], filename: string) {
   if (!elements.length) throw new Error("There are no pages to export.");
