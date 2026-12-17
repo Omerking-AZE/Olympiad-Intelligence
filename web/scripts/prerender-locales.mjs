@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const siteUrl = "https://olympiad-intelligence.vercel.app";
+const siteLogo = siteUrl + "/favicon-512.png";
 const distDir = path.resolve("dist");
 const sourceHtml = await readFile(path.join(distDir, "index.html"), "utf8");
 
@@ -40,6 +41,13 @@ function renderLocale(locale) {
   let html = sourceHtml.replace(/<html\s+lang=["'][^"']*["']>/i, '<html lang="' + locale.htmlLang + '">');
   html = updateMeta(html, "name", "description", locale.description);
   html = updateMeta(html, "property", "og:url", pageUrl);
+  html = updateMeta(html, "property", "og:site_name", "Olympiad Intelligence");
+  html = updateMeta(html, "property", "og:image", siteLogo);
+  html = updateMeta(html, "property", "og:image:alt", "Olympiad Intelligence Sigma and geometry logo");
+  html = updateMeta(html, "property", "og:image:width", "512");
+  html = updateMeta(html, "property", "og:image:height", "512");
+  html = updateMeta(html, "name", "twitter:card", "summary_large_image");
+  html = updateMeta(html, "name", "twitter:image", siteLogo);
   html = updateMeta(html, "property", "og:title", locale.title);
   html = updateMeta(html, "property", "og:description", locale.description);
   html = updateMeta(html, "name", "twitter:title", locale.title);
@@ -47,15 +55,22 @@ function renderLocale(locale) {
   html = html.replace(/<title>[\s\S]*?<\/title>/i, "<title>" + locale.title + "</title>");
   html = html.replace("</head>", "  " + links + "\n</head>");
 
-  const schemaPattern = /<script id="oi-software-app-jsonld" type="application\/ld\+json">([\s\S]*?)<\/script>/i;
-  html = html.replace(schemaPattern, (_match, jsonText) => {
-    const data = JSON.parse(jsonText);
-    data.description = locale.description;
-    data.inLanguage = locale.htmlLang;
-    data.url = pageUrl;
-    return '<script id="oi-software-app-jsonld" type="application/ld+json">\n      ' +
-      JSON.stringify(data) + '\n    </script>';
-  });
+  const schemaOpenTag = '<script id="oi-site-jsonld" type="application/ld+json">';
+  const schemaStart = html.indexOf(schemaOpenTag);
+  if (schemaStart >= 0) {
+    const contentStart = schemaStart + schemaOpenTag.length;
+    const contentEnd = html.indexOf("</script>", contentStart);
+    if (contentEnd < 0) throw new Error("The JSON-LD script tag is not closed.");
+    const data = JSON.parse(html.slice(contentStart, contentEnd));
+    const application = (data["@graph"] || []).find((item) => item["@type"] === "SoftwareApplication");
+    if (application) {
+      application.description = locale.description;
+      application.inLanguage = locale.htmlLang;
+      application.url = pageUrl;
+    }
+    html = html.slice(0, contentStart) + JSON.stringify(data) + html.slice(contentEnd);
+  }
+
   return html;
 }
 

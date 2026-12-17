@@ -3,7 +3,7 @@
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://olympiad-intelligence.vercel.app/en</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -16,7 +16,7 @@
   </url>
   <url>
     <loc>https://olympiad-intelligence.vercel.app/es</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -29,7 +29,7 @@
   </url>
   <url>
     <loc>https://olympiad-intelligence.vercel.app/tr</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -42,7 +42,7 @@
   </url>
   <url>
     <loc>https://olympiad-intelligence.vercel.app/az</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -55,7 +55,7 @@
   </url>
   <url>
     <loc>https://olympiad-intelligence.vercel.app/zh</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -68,7 +68,7 @@
   </url>
   <url>
     <loc>https://olympiad-intelligence.vercel.app/ru</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -81,7 +81,7 @@
   </url>
   <url>
     <loc>https://olympiad-intelligence.vercel.app/fr</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -94,7 +94,7 @@
   </url>
   <url>
     <loc>https://olympiad-intelligence.vercel.app/de</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://olympiad-intelligence.vercel.app/en" />
     <xhtml:link rel="alternate" hreflang="es" href="https://olympiad-intelligence.vercel.app/es" />
     <xhtml:link rel="alternate" hreflang="tr" href="https://olympiad-intelligence.vercel.app/tr" />
@@ -105,4 +105,8 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://olympiad-intelligence.vercel.app/de" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://olympiad-intelligence.vercel.app/en" />
   </url>
+  <url><loc>https://olympiad-intelligence.vercel.app/learn/</loc><lastmod>2026-12-17</lastmod></url>
+  <url><loc>https://olympiad-intelligence.vercel.app/learn/olympiad-practice/</loc><lastmod>2026-12-17</lastmod></url>
+  <url><loc>https://olympiad-intelligence.vercel.app/learn/number-theory/modular-arithmetic/</loc><lastmod>2026-12-17</lastmod></url>
+  <url><loc>https://olympiad-intelligence.vercel.app/learn/combinatorics/pigeonhole-principle/</loc><lastmod>2026-12-17</lastmod></url>
 </urlset>
