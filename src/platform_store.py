@@ -423,7 +423,58 @@ def init_db():
                 collection_id INTEGER NOT NULL,
                 action TEXT NOT NULL CHECK (action IN ('hidden', 'deleted')),
                 admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                report_id INTEGER REFERENCES problem_collection_reports(id) ON DELETE SET NULL,
+                reversed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS moderator_applications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                motivation TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'approved', 'rejected', 'revoked')),
+                reviewer_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                reviewer_note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                reviewed_at TEXT,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS moderator_assignments (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                queue_key TEXT NOT NULL CHECK (queue_key IN ('community_collections')),
+                status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+                assigned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                revoked_at TEXT,
+                PRIMARY KEY (user_id, queue_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS moderation_action_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                actor_role TEXT NOT NULL CHECK (actor_role IN ('admin', 'moderator', 'user')),
+                action TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                details_json TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS collection_moderation_appeals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                moderation_event_id INTEGER NOT NULL REFERENCES collection_moderation_events(id) ON DELETE CASCADE,
+                collection_id INTEGER NOT NULL,
+                owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                appeal_text TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'accepted', 'rejected')),
+                review_note TEXT NOT NULL DEFAULT '',
+                reviewer_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                reviewed_at TEXT,
+                UNIQUE (moderation_event_id)
             );
 
             CREATE TABLE IF NOT EXISTS collection_publish_restrictions (
@@ -446,6 +497,20 @@ def init_db():
                 ON problem_collection_reports(collection_owner_user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_problem_collection_reports_reporter
                 ON problem_collection_reports(reporter_user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_moderator_applications_status
+                ON moderator_applications(status, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_moderator_applications_user
+                ON moderator_applications(user_id, created_at DESC);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_moderator_application_one_open_per_user
+                ON moderator_applications(user_id) WHERE status IN ('pending', 'approved');
+            CREATE INDEX IF NOT EXISTS idx_moderator_assignments_queue
+                ON moderator_assignments(queue_key, status, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_moderation_action_log_created
+                ON moderation_action_log(created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_moderation_action_log_target
+                ON moderation_action_log(target_type, target_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_moderation_appeals_status
+                ON collection_moderation_appeals(status, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_collection_moderation_user_date
                 ON collection_moderation_events(user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_problem_set_items_order
@@ -582,6 +647,15 @@ def init_db():
                 ON attempts(user_id, problem_id);
             """
         )
+
+        # Moderator role and appeal columns are additive for existing databases.
+        moderation_event_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(collection_moderation_events)").fetchall()
+        }
+        if "report_id" not in moderation_event_columns:
+            db.execute("ALTER TABLE collection_moderation_events ADD COLUMN report_id INTEGER REFERENCES problem_collection_reports(id) ON DELETE SET NULL")
+        if "reversed_at" not in moderation_event_columns:
+            db.execute("ALTER TABLE collection_moderation_events ADD COLUMN reversed_at TEXT")
 
         # Community publishing is additive; existing collections remain private.
         problem_set_columns = {

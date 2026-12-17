@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { VisitorMap } from "./VisitorLocation";
 
 type AdminUser = { id: number; email: string; display_name: string; is_admin: boolean };
-type AdminTab = "overview" | "users" | "activity" | "reports" | "community" | "audit" | "visitors" | "dataset" | "system";
+type AdminTab = "overview" | "users" | "activity" | "reports" | "community" | "moderators" | "audit" | "visitors" | "dataset" | "system";
 type DomainStat = { domain: string; count: number };
 type Overview = {
   generated_at: string;
@@ -63,6 +63,27 @@ type AuditItem = {
   id: number; action: string; target_type: string | null; target_id: string | null;
   details: Record<string, unknown>; created_at: string; admin_email: string | null; admin_name: string | null;
 };
+type ModeratorApplicationAdmin = {
+  id: number; user_id: number; motivation: string; status: string; reviewer_note: string;
+  created_at: string; reviewed_at: string | null; display_name: string; email: string;
+};
+type ModeratorAssignmentAdmin = {
+  user_id: number; queue_key: string; queue_label: string; status: string;
+  created_at: string; revoked_at: string | null; display_name: string; email: string;
+};
+type ModerationAuditAdmin = {
+  id: number; actor_user_id: number | null; actor_role: string; actor_name: string | null;
+  action: string; target_type: string; target_id: string; details: Record<string, unknown>; created_at: string;
+};
+type ModeratorManagement = {
+  ok: boolean; applications: ModeratorApplicationAdmin[];
+  assignments: ModeratorAssignmentAdmin[]; audit: ModerationAuditAdmin[];
+};
+type ModerationAppealAdmin = {
+  appeal_id: number; moderation_event_id: number; collection_id: number; owner_user_id: number;
+  appeal_text: string; status: string; review_note: string; created_at: string; reviewed_at: string | null;
+  collection_name: string | null; owner_name: string; owner_email: string; action_date: string; report_id: number | null;
+};
 type SystemHealth = {
   checked_at: string; database: string; database_integrity: string; database_engine: string;
   database_size_bytes: number | null; feedback_store: string; feedback_size_bytes: number;
@@ -81,7 +102,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 function readTab(): AdminTab {
   const value = new URLSearchParams(window.location.search).get("tab");
-  const tabs: AdminTab[] = ["overview", "users", "activity", "reports", "community", "audit", "visitors", "dataset", "system"];
+  const tabs: AdminTab[] = ["overview", "users", "activity", "reports", "community", "moderators", "audit", "visitors", "dataset", "system"];
   return tabs.includes(value as AdminTab) ? value as AdminTab : "overview";
 }
 function formatDate(value?: string | null) {
@@ -157,6 +178,17 @@ export default function AdminApp() {
   const [communityReportsError, setCommunityReportsError] = useState("");
   const [communityReportNotes, setCommunityReportNotes] = useState<Record<number, string>>({});
   const [communityReportBusyId, setCommunityReportBusyId] = useState<number | null>(null);
+
+  const [moderatorManagement, setModeratorManagement] = useState<ModeratorManagement | null>(null);
+  const [moderatorManagementBusy, setModeratorManagementBusy] = useState(false);
+  const [moderatorManagementError, setModeratorManagementError] = useState("");
+  const [moderatorActionBusyId, setModeratorActionBusyId] = useState<number | null>(null);
+  const [moderatorReviewerNotes, setModeratorReviewerNotes] = useState<Record<number, string>>({});
+  const [moderationAppeals, setModerationAppeals] = useState<ModerationAppealAdmin[]>([]);
+  const [moderationAppealsBusy, setModerationAppealsBusy] = useState(false);
+  const [moderationAppealsError, setModerationAppealsError] = useState("");
+  const [appealReviewBusyId, setAppealReviewBusyId] = useState<number | null>(null);
+  const [appealReviewerNotes, setAppealReviewerNotes] = useState<Record<number, string>>({});
 
   const [audit, setAudit] = useState<AuditItem[]>([]);
   const [auditPage, setAuditPage] = useState(1);
@@ -243,6 +275,28 @@ export default function AdminApp() {
     }
   }, []);
 
+  const loadModeratorManagement = useCallback(async () => {
+    await Promise.resolve();
+    setModeratorManagementBusy(true); setModeratorManagementError("");
+    try {
+      const result = await api<ModeratorManagement>("/api/admin/moderators");
+      setModeratorManagement(result);
+    } catch (reason) {
+      setModeratorManagementError(reason instanceof Error ? reason.message : "Moderator applications could not be loaded.");
+    } finally { setModeratorManagementBusy(false); }
+  }, []);
+
+  const loadModerationAppeals = useCallback(async () => {
+    await Promise.resolve();
+    setModerationAppealsBusy(true); setModerationAppealsError("");
+    try {
+      const result = await api<{ appeals: ModerationAppealAdmin[] }>("/api/admin/moderation-appeals");
+      setModerationAppeals(result.appeals);
+    } catch (reason) {
+      setModerationAppealsError(reason instanceof Error ? reason.message : "Moderation appeals could not be loaded.");
+    } finally { setModerationAppealsBusy(false); }
+  }, []);
+
   const loadAudit = useCallback(async () => {
     await Promise.resolve();
     setAuditBusy(true); setAuditError("");
@@ -286,11 +340,12 @@ export default function AdminApp() {
       if (tab === "activity") void loadActivity();
       if (tab === "reports") void loadReports();
       if (tab === "community") void loadCommunityReports();
+      if (tab === "moderators") { void loadModeratorManagement(); void loadModerationAppeals(); }
       if (tab === "audit") void loadAudit();
       if (tab === "system") void loadSystem();
     }, 0);
     return () => window.clearTimeout(refreshTimer);
-  }, [phase, tab, loadOverview, loadUsers, loadActivity, loadReports, loadCommunityReports, loadAudit, loadSystem]);
+  }, [phase, tab, loadOverview, loadUsers, loadActivity, loadReports, loadCommunityReports, loadModeratorManagement, loadModerationAppeals, loadAudit, loadSystem]);
 
   useEffect(() => {
     if (phase !== "ready" || tab !== "users" || selectedUser === null) return;
@@ -362,6 +417,60 @@ export default function AdminApp() {
     }
   }
 
+  async function reviewModeratorApplication(application: ModeratorApplicationAdmin, action: "approve" | "reject") {
+    if (moderatorActionBusyId !== null) return;
+    setModeratorActionBusyId(application.id); setModeratorManagementError("");
+    try {
+      await api("/api/admin/moderators/action", {
+        method: "POST",
+        body: JSON.stringify({
+          action, application_id: application.id, queue_key: "community_collections",
+          reviewer_note: moderatorReviewerNotes[application.id] || "",
+        }),
+      });
+      await loadModeratorManagement();
+      void loadAudit();
+    } catch (reason) {
+      setModeratorManagementError(reason instanceof Error ? reason.message : "Moderator application could not be reviewed.");
+    } finally { setModeratorActionBusyId(null); }
+  }
+
+  async function revokeModeratorAssignment(assignment: ModeratorAssignmentAdmin) {
+    if (moderatorActionBusyId !== null) return;
+    if (!window.confirm("Revoke this moderator's access to the assigned queue?")) return;
+    setModeratorActionBusyId(assignment.user_id); setModeratorManagementError("");
+    try {
+      await api("/api/admin/moderators/action", {
+        method: "POST",
+        body: JSON.stringify({ action: "revoke", user_id: assignment.user_id, queue_key: assignment.queue_key }),
+      });
+      await loadModeratorManagement();
+      void loadAudit();
+    } catch (reason) {
+      setModeratorManagementError(reason instanceof Error ? reason.message : "Moderator access could not be revoked.");
+    } finally { setModeratorActionBusyId(null); }
+  }
+
+  async function reviewModerationAppeal(appeal: ModerationAppealAdmin, decision: "accepted" | "rejected") {
+    if (appealReviewBusyId !== null) return;
+    if (decision === "accepted" && !window.confirm("Accept this appeal and reverse the selected moderation action? The collection is restored only after all upheld hide actions are reversed.")) return;
+    setAppealReviewBusyId(appeal.appeal_id); setModerationAppealsError("");
+    try {
+      await api("/api/admin/moderation-appeals/action", {
+        method: "POST",
+        body: JSON.stringify({
+          appeal_id: appeal.appeal_id, decision,
+          review_note: appealReviewerNotes[appeal.appeal_id] || "",
+        }),
+      });
+      await loadModerationAppeals();
+      void loadAudit();
+      void loadOverview();
+    } catch (reason) {
+      setModerationAppealsError(reason instanceof Error ? reason.message : "Appeal could not be reviewed.");
+    } finally { setAppealReviewBusyId(null); }
+  }
+
   async function updateReport(report: ReportItem) {
     const edit = reportEdits[report.report_id] || { status: report.status, note: report.admin_note || "" };
     setSavingReport(report.report_id); setReportsError("");
@@ -378,7 +487,7 @@ export default function AdminApp() {
   const domains = useMemo(() => overview?.domains ?? [], [overview]);
   const tabTitles: Record<AdminTab, string> = {
     overview: "Overview", users: "Users & accounts", activity: "Activity timeline",
-    reports: "Reports inbox", community: "Community review", audit: "Admin audit log", visitors: "Visitor intelligence",
+    reports: "Reports inbox", community: "Community review", moderators: "Moderators & appeals", audit: "Admin audit log", visitors: "Visitor intelligence",
     dataset: "Dataset health", system: "System health",
   };
   if (phase === "checking") return <main className="oi-admin-loading"><span className="oi-admin-mark">OI</span><p>Restoring administrator session…</p></main>;
@@ -406,6 +515,7 @@ export default function AdminApp() {
         <button className={tab === "activity" ? "active" : ""} onClick={() => navigate("activity")}>Activity timeline</button>
         <button className={tab === "reports" ? "active" : ""} onClick={() => navigate("reports")}>Reports inbox {((reportCounts.PENDING || 0) > 0) && <i>{reportCounts.PENDING}</i>}</button>
         <button className={tab === "community" ? "active" : ""} onClick={() => navigate("community")}>Community review {((communityReportCounts.PENDING || 0) > 0) && <i>{communityReportCounts.PENDING}</i>}</button>
+        <button className={tab === "moderators" ? "active" : ""} onClick={() => navigate("moderators")}>Moderators & appeals</button>
         <button className={tab === "dataset" ? "active" : ""} onClick={() => navigate("dataset")}>Dataset health</button>
       </nav>
       <div className="oi-admin-sidebar-label">OPERATIONS</div>
@@ -562,6 +672,71 @@ export default function AdminApp() {
               </div>}
             </article>)}
           </div>
+        </section>}
+
+        {tab === "moderators" && <section>
+          <PageHeading kicker="ROLE MANAGEMENT" title="Moderators & appeals" copy="Review applications, assign only the required community queue, revoke access, and decide owner appeals.">
+            <button type="button" className="oi-admin-refresh" onClick={() => { void loadModeratorManagement(); void loadModerationAppeals(); }} disabled={moderatorManagementBusy || moderationAppealsBusy}>↻ Refresh moderation</button>
+          </PageHeading>
+          {moderatorManagementError && <div className="oi-admin-alert" role="alert">{moderatorManagementError}</div>}
+          <article className="oi-admin-panel">
+            <div className="oi-admin-panel-heading"><div><span className="oi-admin-kicker">ACCESS REQUESTS</span><h2>Moderator applications</h2></div><span className="oi-admin-table-meta">{moderatorManagementBusy ? "Loading…" : moderatorManagement?.applications.length ?? 0} applications</span></div>
+            {moderatorManagement?.applications.filter((item) => item.status === "pending").length === 0 && !moderatorManagementBusy && <EmptyState>No pending moderator applications.</EmptyState>}
+            <div className="oi-admin-community-list">{moderatorManagement?.applications.map((application) => <article className="oi-admin-panel oi-admin-community-report" key={application.id}>
+              <div className="oi-admin-report-head"><div><span className="oi-admin-kicker">APPLICATION #{application.id} · USER #{application.user_id}</span><h2>{application.display_name}</h2><p>{application.email} · Submitted {formatDate(application.created_at)}</p></div><StatusPill positive={application.status === "approved"}>{titleCase(application.status)}</StatusPill></div>
+              <div className="oi-admin-report-values"><div><small>Applicant statement</small><p>{application.motivation}</p></div></div>
+              {application.reviewer_note && <p className="oi-admin-community-action-note">Review note: {application.reviewer_note}</p>}
+              {application.status === "pending" && <>
+                <label className="oi-admin-community-note">Administrator review note
+                  <textarea rows={2} maxLength={1000} value={moderatorReviewerNotes[application.id] || ""} onChange={(event) => setModeratorReviewerNotes((current) => ({ ...current, [application.id]: event.target.value }))} placeholder="Optional reason for your decision…" />
+                </label>
+                <div className="oi-admin-community-actions">
+                  <button type="button" className="oi-admin-community-dismiss" disabled={moderatorActionBusyId !== null} onClick={() => void reviewModeratorApplication(application, "reject")}>Reject application</button>
+                  <button type="button" className="oi-admin-community-hide" disabled={moderatorActionBusyId !== null} onClick={() => void reviewModeratorApplication(application, "approve")}>Approve + assign Community queue</button>
+                </div>
+              </>}
+            </article>)}</div>
+          </article>
+
+          <article className="oi-admin-panel">
+            <div className="oi-admin-panel-heading"><div><span className="oi-admin-kicker">ACTIVE PERMISSIONS</span><h2>Queue assignments</h2></div><span className="oi-admin-table-meta">{moderatorManagement?.assignments.filter((item) => item.status === "active").length ?? 0} active</span></div>
+            <div className="oi-admin-table-wrap"><table className="oi-admin-table"><thead><tr><th>Moderator</th><th>Assigned queue</th><th>Status</th><th>Assigned</th><th>Action</th></tr></thead><tbody>
+              {moderatorManagement?.assignments.map((assignment) => <tr key={assignment.user_id + assignment.queue_key}>
+                <td><b>{assignment.display_name}</b><small>{assignment.email} · #{assignment.user_id}</small></td>
+                <td>{assignment.queue_label}</td><td><StatusPill positive={assignment.status === "active"}>{titleCase(assignment.status)}</StatusPill></td>
+                <td>{formatDate(assignment.created_at)}</td>
+                <td>{assignment.status === "active" ? <button type="button" className="oi-admin-community-dismiss" disabled={moderatorActionBusyId !== null} onClick={() => void revokeModeratorAssignment(assignment)}>Revoke access</button> : "—"}</td>
+              </tr>)}
+              {!moderatorManagementBusy && (moderatorManagement?.assignments.length ?? 0) === 0 && <tr><td colSpan={5}><EmptyState>No queue assignments yet.</EmptyState></td></tr>}
+            </tbody></table></div>
+          </article>
+
+          <article className="oi-admin-panel">
+            <div className="oi-admin-panel-heading"><div><span className="oi-admin-kicker">OWNER APPEALS</span><h2>Community moderation appeals</h2></div><span className="oi-admin-table-meta">{moderationAppealsBusy ? "Loading…" : moderationAppeals.length} appeals</span></div>
+            {moderationAppealsError && <div className="oi-admin-alert" role="alert">{moderationAppealsError}</div>}
+            {moderationAppeals.filter((item) => item.status === "pending").length === 0 && !moderationAppealsBusy && <EmptyState>No pending moderation appeals.</EmptyState>}
+            <div className="oi-admin-community-list">{moderationAppeals.map((appeal) => <article className="oi-admin-panel oi-admin-community-report" key={appeal.appeal_id}>
+              <div className="oi-admin-report-head"><div><span className="oi-admin-kicker">APPEAL #{appeal.appeal_id} · COLLECTION #{appeal.collection_id}</span><h2>{appeal.collection_name || "Deleted collection"}</h2><p>Owner: {appeal.owner_name} · {appeal.owner_email} · Submitted {formatDate(appeal.created_at)}</p></div><StatusPill positive={appeal.status === "accepted"}>{titleCase(appeal.status)}</StatusPill></div>
+              <div className="oi-admin-report-values"><div><small>Appeal statement</small><p>{appeal.appeal_text}</p></div></div>
+              {appeal.review_note && <p className="oi-admin-community-action-note">Review note: {appeal.review_note}</p>}
+              {appeal.status === "pending" && <>
+                <label className="oi-admin-community-note">Administrator review note
+                  <textarea rows={2} maxLength={1000} value={appealReviewerNotes[appeal.appeal_id] || ""} onChange={(event) => setAppealReviewerNotes((current) => ({ ...current, [appeal.appeal_id]: event.target.value }))} placeholder="Optional reason for your decision…" />
+                </label>
+                <div className="oi-admin-community-actions">
+                  <button type="button" className="oi-admin-community-dismiss" disabled={appealReviewBusyId !== null} onClick={() => void reviewModerationAppeal(appeal, "rejected")}>Reject appeal</button>
+                  <button type="button" className="oi-admin-community-hide" disabled={appealReviewBusyId !== null} onClick={() => void reviewModerationAppeal(appeal, "accepted")}>Accept appeal</button>
+                </div>
+              </>}
+            </article>)}</div>
+          </article>
+
+          <article className="oi-admin-panel">
+            <div className="oi-admin-panel-heading"><div><span className="oi-admin-kicker">ACTION HISTORY</span><h2>Moderation audit</h2></div></div>
+            <div className="oi-admin-activity-list">{(moderatorManagement?.audit || []).slice(0, 30).map((event) => <div className="oi-admin-activity-item" key={event.id}><span className="oi-admin-activity-marker">◌</span><div><b>{titleCase(event.action)}</b><small>{event.actor_name || "Deleted account"} · {event.actor_role} · {event.target_type} #{event.target_id}</small></div><time>{formatDate(event.created_at)}</time></div>)}
+              {!moderatorManagementBusy && (moderatorManagement?.audit.length ?? 0) === 0 && <EmptyState>No moderation actions recorded yet.</EmptyState>}
+            </div>
+          </article>
         </section>}
 
         {tab === "reports" && <section>
