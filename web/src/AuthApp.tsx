@@ -3,6 +3,7 @@ import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
 import MockContestPrint from "./components/MockContestPrint";
+import SolutionNotebookPage from "./SolutionNotebookPage";
 import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
@@ -15,7 +16,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean; competitions?: string[] };
-type Tab = "home" | "overview" | "practice" | "sets" | "community" | "profile" | "card" | "settings";
+type Tab = "home" | "overview" | "practice" | "sets" | "community" | "notebooks" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -2276,7 +2277,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   const [user,setUser]=useState<User|null>(initialSession);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "home" || requested === "overview" || requested === "practice" || requested === "sets" || requested === "community" || requested === "profile" || requested === "card" || requested === "settings"
+    return requested === "home" || requested === "overview" || requested === "practice" || requested === "sets" || requested === "community" || requested === "notebooks" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "home";
   });
@@ -2318,6 +2319,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
         <button className={tab==="sets"?"active":""} onClick={()=>setTab("sets")} type="button">{t("My sets")}</button>
         <button className={tab==="community"?"active":""} onClick={()=>setTab("community")} type="button">{t("Community")}</button>
+        <button className={tab==="notebooks"?"active":""} onClick={()=>setTab("notebooks")} type="button">{t("Notebook")}</button>
       </nav>
       <div className="oi-platform-user">
         <div className="oi-account-menu">
@@ -2355,6 +2357,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="sets"&&<CustomProblemSetsPage/>}
       {tab==="community"&&<CommunityCollectionsPage onOpenMySets={()=>setTab("sets")}/>}
+      {tab==="notebooks"&&<SolutionNotebookPage/>}
       {tab==="profile"&&profile&&<ProfilePage profile={profile} onSettings={()=>setTab("settings")} onCard={()=>setTab("card")}/>}
       {tab==="card"&&profile&&<PlayerCard profile={profile} onDownload={()=>downloadCard(profile)}/>}
       {tab==="settings"&&profile&&<ProfileSettings profile={profile} onProfileUpdated={(updated)=>{setProfile(updated);setUser(current=>current?{...current,display_name:updated.student_name}:current);}}/>}
