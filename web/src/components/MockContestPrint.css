@@ -36,7 +36,7 @@
 .oi-mock-pdf-brand{margin:0 0 12px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 .oi-mock-pdf-page h2{margin:24px 0 14px;font-size:19px}
 .oi-mock-pdf-source{color:#555;font-size:11px}
-.oi-mock-pdf-page .oi-rendered-problem{font-size:14px;line-height:1.65}
+.oi-mock-pdf-page .oi-rendered-problem{font-size:14px;line-height:1.65}.oi-mock-pdf-page img{image-rendering:auto}
 .oi-mock-pdf-figure{display:block;max-width:100%;max-height:430px;object-fit:contain;margin:24px auto}
 .oi-mock-pdf-answer .oi-mock-pdf-writing-space{height:620px;margin-top:30px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 35px,#c7c7c7 35px,#c7c7c7 36px)}
 .oi-mock-print-document{position:fixed!important;left:-10000px!important;top:0!important;display:block!important;visibility:hidden!important;pointer-events:none!important}

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import PublicLanding from "./PublicLanding";
+import LogoGallery from "./LogoGallery";
 import { useLanguage } from "./i18n";
 
 type AuthMode = "login" | "signup" | "reset";
@@ -27,6 +28,7 @@ export default function App() {
   const search = new URLSearchParams(window.location.search);
   const verificationToken = search.get("verify");
   const resetToken = search.get("reset") || undefined;
+  const logoGalleryMode = search.get("logo-gallery") === "1";
   const [authMode, setAuthMode] = useState<AuthMode | null>(() => resetToken ? "reset" : null);
   const [restoredSession, setRestoredSession] = useState<{
     id: number;
@@ -36,7 +38,7 @@ export default function App() {
 
   // Restore sessions in the background; never make the public site wait for the API.
   useEffect(() => {
-    if (verificationToken || resetToken) return;
+    if (verificationToken || resetToken || logoGalleryMode) return;
     let active = true;
     fetch("/api/me", { credentials: "same-origin" })
       .then((response) => {
@@ -58,7 +60,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [verificationToken, resetToken]);
+  }, [verificationToken, resetToken, logoGalleryMode]);
   const [verificationState, setVerificationState] = useState<VerificationState>(
     () => verificationToken ? "loading" : null,
   );
@@ -117,6 +119,8 @@ export default function App() {
       </main>
     );
   }
+
+  if (logoGalleryMode) return <LogoGallery />;
 
   if (authMode) {
     return (

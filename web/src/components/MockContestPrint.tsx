@@ -131,7 +131,7 @@ export default function MockContestPrint({
               <h2>{question.title}</h2>
               <p className="oi-mock-pdf-source">{[question.competition, question.source_booklet].filter(Boolean).join(" · ")}</p>
               <ProblemText text={question.problem_text} />
-              {question.images.map((source, imageIndex) => <img className="oi-mock-pdf-figure" key={source + imageIndex} src={source} alt={t("Problem illustration")} />)}
+              {question.images.map((source, imageIndex) => <img className="oi-mock-pdf-figure" key={source + imageIndex} src={source} alt={t("Problem illustration")} loading="eager" decoding="async" />)}
             </article>
           ))}
           {questions.map((question, index) => (

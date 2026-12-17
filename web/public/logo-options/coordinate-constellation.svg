@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">Coordinate Constellation</title><desc id="desc">A coordinate plane transformed into a connected constellation. Vector logo concept for Olympiad Intelligence.</desc>
+<defs>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4778F5"/><stop offset="1" stop-color="#24D6E8"/></linearGradient>
+<linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16B8E8"/><stop offset="1" stop-color="#56F0E6"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C8D9F7"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#1A4F9B" stop-opacity=".34"/><stop offset="1" stop-color="#07132F" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="104" fill="#06112D"/><circle cx="256" cy="250" r="205" fill="url(#halo)"/>
+
+<g stroke="#34588E" stroke-width="4" fill="none"><path d="M104 390H410M128 410V104M128 326H410M128 262H410M128 198H410M192 104V410M256 104V410M320 104V410"/></g>
+<path d="M145 340L208 277L267 298L337 190L392 135" fill="none" stroke="url(#blue)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#F5FAFF" stroke="#35D8E8" stroke-width="6"><circle cx="145" cy="340" r="11"/><circle cx="208" cy="277" r="11"/><circle cx="267" cy="298" r="11"/><circle cx="337" cy="190" r="11"/><circle cx="392" cy="135" r="11"/></g></svg>

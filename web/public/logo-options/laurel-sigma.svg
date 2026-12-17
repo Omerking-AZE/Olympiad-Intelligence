@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">Laurel Sigma</title><desc id="desc">An academic achievement emblem around sigma. Vector logo concept for Olympiad Intelligence.</desc>
+<defs>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4778F5"/><stop offset="1" stop-color="#24D6E8"/></linearGradient>
+<linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16B8E8"/><stop offset="1" stop-color="#56F0E6"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C8D9F7"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#1A4F9B" stop-opacity=".34"/><stop offset="1" stop-color="#07132F" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="104" fill="#06112D"/><circle cx="256" cy="250" r="205" fill="url(#halo)"/>
+
+<g fill="none" stroke="url(#blue)" stroke-width="7" stroke-linecap="round"><path d="M184 390C112 337 103 238 145 145M328 390C400 337 409 238 367 145"/>
+<path d="M154 333C111 332 100 300 105 280C138 279 158 299 154 333ZM139 269C98 257 95 225 107 207C138 216 151 243 139 269ZM142 205C112 181 122 151 140 137C165 161 166 188 142 205ZM358 333C401 332 412 300 407 280C374 279 354 299 358 333ZM373 269C414 257 417 225 405 207C374 216 361 243 373 269ZM370 205C400 181 390 151 372 137C347 161 346 188 370 205Z"/></g>
+<path d="M196 180H316V211H240L281 256L240 301H316V332H196L239 256Z" fill="url(#white)"/>
+<path d="M256 86L269 116L302 118L276 140L284 172L256 155L228 172L236 140L210 118L243 116Z" fill="#48DDE9"/></svg>

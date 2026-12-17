@@ -31,6 +31,121 @@ const notebookDrawingTranslations: Partial<Record<LanguageCode, Dictionary>> = {
   de: { "Draw": "Zeichnen", "Stop drawing": "Zeichnen beenden", "spam": "Spam", "copyright": "Urheberrecht", "unsafe": "unsichere Inhalte", "harassment": "Belästigung", "other": "Sonstiges", "Hide this public collection from the community?": "Diese öffentliche Sammlung vor der Community ausblenden?", "More": "Mehr", "Download PDF": "PDF herunterladen", "Preparing PDF…": "PDF wird erstellt…", "PDF export failed.": "PDF-Export fehlgeschlagen." },
 };
 
+const workspaceHubTranslations: Partial<Record<LanguageCode, Dictionary>> = {
+  es: {
+    "Training": "Entrenamiento", "YOUR TRAINING SPACE": "TU ESPACIO DE ENTRENAMIENTO", "Choose a tool for your next step in olympiad mathematics.": "Elige una herramienta para tu próximo paso en matemáticas olímpicas.",
+    "Training Plan": "Plan de entrenamiento", "Turn your target olympiad into a steady weekly preparation plan.": "Convierte tu olimpiada objetivo en un plan semanal de preparación.",
+    "Daily Problem": "Problema diario", "Solve one carefully selected olympiad problem every day.": "Resuelve cada día un problema olímpico seleccionado.",
+    "Weekly Challenge": "Desafío semanal", "Test your ideas with a weekly problem and optional leaderboard.": "Pon a prueba tus ideas con un problema semanal y una clasificación opcional.",
+    "Mock Contests": "Simulacros", "Choose your own questions and practise under contest conditions.": "Elige tus preguntas y practica en condiciones de concurso.",
+    "My Problem Sets": "Mis listas de problemas", "Build focused private collections from the problem bank.": "Crea colecciones privadas a partir del banco de problemas.",
+    "Community": "Comunidad", "Discover and copy useful public collections from other students.": "Descubre y copia colecciones públicas de otros estudiantes.",
+    "Solution Notebook": "Cuaderno de soluciones", "Write proofs, sketch constructions, and keep your work organised.": "Escribe demostraciones, dibuja construcciones y organiza tu trabajo.",
+    "Moderation": "Moderación", "Review your community role and help maintain a useful space.": "Revisa tu rol en la comunidad y ayuda a mantener un espacio útil.",
+    "Select your mock problems": "Elige los problemas del simulacro", "BUILD YOUR PAPER": "PREPARA TU EXAMEN", "Search mock problems": "Buscar problemas del simulacro",
+    "Search by title, contest, topic or problem ID…": "Buscar por título, concurso, tema o ID…", "Choose problems from the list below. Your selection order is preserved in the paper.": "Elige problemas de la lista. Se conservará el orden de selección.",
+    "Loading problem options…": "Cargando problemas…", "No matching problems were found.": "No se encontraron problemas.", "One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).": "El simulacro de un día necesita 4 preguntas; el de dos días, 6 (3 por día).",
+    "Select exactly 4 problems before starting.": "Selecciona exactamente 4 problemas antes de empezar.", "Select exactly 6 problems before starting.": "Selecciona exactamente 6 problemas antes de empezar.",
+    "View problem": "Ver problema", "Hide": "Ocultar", "Close preview": "Cerrar vista previa", "PROBLEM PREVIEW": "VISTA PREVIA DEL PROBLEMA", "Preview": "Vista previa", "Choose logo": "Elegir logotipo"
+  },
+  tr: {
+    "Training": "Antrenman", "YOUR TRAINING SPACE": "ANTRENMAN ALANIN", "Choose a tool for your next step in olympiad mathematics.": "Olimpiyat matematiğinde sonraki adımın için bir araç seç.",
+    "Training Plan": "Antrenman planı", "Turn your target olympiad into a steady weekly preparation plan.": "Hedef olimpiyatın için düzenli bir haftalık hazırlık planı oluştur.",
+    "Daily Problem": "Günün problemi", "Solve one carefully selected olympiad problem every day.": "Her gün özenle seçilmiş bir olimpiyat problemi çöz.",
+    "Weekly Challenge": "Haftalık meydan okuma", "Test your ideas with a weekly problem and optional leaderboard.": "Haftalık bir problem ve isteğe bağlı sıralamayla fikirlerini dene.",
+    "Mock Contests": "Deneme sınavları", "Choose your own questions and practise under contest conditions.": "Sorularını kendin seç ve yarışma koşullarında pratik yap.",
+    "My Problem Sets": "Problem setlerim", "Build focused private collections from the problem bank.": "Problem bankasından özel çalışma listeleri oluştur.",
+    "Community": "Topluluk", "Discover and copy useful public collections from other students.": "Diğer öğrencilerin herkese açık problem listelerini keşfet ve kopyala.",
+    "Solution Notebook": "Çözüm defteri", "Write proofs, sketch constructions, and keep your work organised.": "İspat yaz, çizimler yap ve çalışmalarını düzenli tut.",
+    "Moderation": "Moderasyon", "Review your community role and help maintain a useful space.": "Topluluk rolünü incele ve faydalı bir ortamın sürmesine yardımcı ol.",
+    "Select your mock problems": "Deneme sorularını seç", "BUILD YOUR PAPER": "SINAVINI HAZIRLA", "Search mock problems": "Deneme sorularında ara",
+    "Search by title, contest, topic or problem ID…": "Başlık, yarışma, konu veya problem ID'siyle ara…", "Choose problems from the list below. Your selection order is preserved in the paper.": "Aşağıdaki listeden soruları seç. Seçim sıran sınavda korunur.",
+    "Loading problem options…": "Problem seçenekleri yükleniyor…", "No matching problems were found.": "Eşleşen problem bulunamadı.", "One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).": "Bir günlük deneme 4, iki günlük deneme 6 soru gerektirir (günde 3).",
+    "Select exactly 4 problems before starting.": "Başlamadan önce tam 4 problem seç.", "Select exactly 6 problems before starting.": "Başlamadan önce tam 6 problem seç.",
+    "View problem": "Problemi görüntüle", "Hide": "Gizle", "Close preview": "Önizlemeyi kapat", "PROBLEM PREVIEW": "PROBLEM ÖNİZLEMESİ", "Preview": "Önizle", "Choose logo": "Logoyu seç"
+  },
+  az: {
+    "Training": "Təlim", "YOUR TRAINING SPACE": "TƏLİM MƏKANIN", "Choose a tool for your next step in olympiad mathematics.": "Olimpiada riyaziyyatında növbəti addımın üçün alət seç.",
+    "Training Plan": "Hazırlıq planı", "Turn your target olympiad into a steady weekly preparation plan.": "Hədəflədiyin olimpiada üçün ardıcıl həftəlik hazırlıq planı qur.",
+    "Daily Problem": "Günün məsələsi", "Solve one carefully selected olympiad problem every day.": "Hər gün diqqətlə seçilmiş bir olimpiada məsələsi həll et.",
+    "Weekly Challenge": "Həftəlik çağırış", "Test your ideas with a weekly problem and optional leaderboard.": "Həftəlik məsələ və istəyə bağlı reytinq cədvəli ilə biliklərini yoxla.",
+    "Mock Contests": "Sınaq imtahanları", "Choose your own questions and practise under contest conditions.": "Sualları özün seç və yarışma şəraitində məşq et.",
+    "My Problem Sets": "Məsələ dəstlərim", "Build focused private collections from the problem bank.": "Məsələ bankından şəxsi məşq siyahıları yarat.",
+    "Community": "İcma", "Discover and copy useful public collections from other students.": "Digər şagirdlərin açıq məsələ kolleksiyalarını kəşf et və köçür.",
+    "Solution Notebook": "Həll dəftəri", "Write proofs, sketch constructions, and keep your work organised.": "İsbatlar yaz, quruluşlar çək və işlərini səliqəli saxla.",
+    "Moderation": "Moderasiya", "Review your community role and help maintain a useful space.": "İcma roluna bax və faydalı mühitin qorunmasına kömək et.",
+    "Select your mock problems": "Sınaq suallarını seç", "BUILD YOUR PAPER": "İMTAHANI HAZIRLA", "Search mock problems": "Sınaq suallarında axtar",
+    "Search by title, contest, topic or problem ID…": "Başlıq, yarış, mövzu və ya ID ilə axtar…", "Choose problems from the list below. Your selection order is preserved in the paper.": "Aşağıdakı siyahıdan sualları seç. Seçim ardıcıllığın imtahanda saxlanılacaq.",
+    "Loading problem options…": "Məsələ seçimləri yüklənir…", "No matching problems were found.": "Uyğun məsələ tapılmadı.", "One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).": "Bir günlük sınaq üçün 4, iki günlük sınaq üçün 6 sual lazımdır (gündə 3).",
+    "Select exactly 4 problems before starting.": "Başlamazdan əvvəl dəqiq 4 məsələ seç.", "Select exactly 6 problems before starting.": "Başlamazdan əvvəl dəqiq 6 məsələ seç.",
+    "View problem": "Məsələyə bax", "Hide": "Gizlət", "Close preview": "Önizləməni bağla", "PROBLEM PREVIEW": "MƏSƏLƏNİN ÖNİZLƏMƏSİ", "Preview": "Önizlə", "Choose logo": "Loqo seç"
+  },
+  zh: {
+    "Training": "训练", "YOUR TRAINING SPACE": "你的训练空间", "Choose a tool for your next step in olympiad mathematics.": "选择工具，开启奥数训练的下一步。",
+    "Training Plan": "训练计划", "Turn your target olympiad into a steady weekly preparation plan.": "围绕目标竞赛制定稳定的每周备赛计划。",
+    "Daily Problem": "每日题目", "Solve one carefully selected olympiad problem every day.": "每天完成一道精心挑选的奥数题。",
+    "Weekly Challenge": "每周挑战", "Test your ideas with a weekly problem and optional leaderboard.": "通过每周题目和可选排行榜检验思路。",
+    "Mock Contests": "模拟竞赛", "Choose your own questions and practise under contest conditions.": "自行选题，在竞赛条件下练习。",
+    "My Problem Sets": "我的题集", "Build focused private collections from the problem bank.": "从题库中创建个人练习题集。",
+    "Community": "社区", "Discover and copy useful public collections from other students.": "发现并复制其他学生公开的题集。",
+    "Solution Notebook": "解题笔记本", "Write proofs, sketch constructions, and keep your work organised.": "书写证明、绘制构造并整理学习过程。",
+    "Moderation": "内容管理", "Review your community role and help maintain a useful space.": "查看社区权限并帮助维护良好环境。",
+    "Select your mock problems": "选择模拟题目", "BUILD YOUR PAPER": "组建试卷", "Search mock problems": "搜索模拟题",
+    "Search by title, contest, topic or problem ID…": "按标题、竞赛、主题或题目 ID 搜索…", "Choose problems from the list below. Your selection order is preserved in the paper.": "从下方列表选择题目，选题顺序将保留在试卷中。",
+    "Loading problem options…": "正在加载题目…", "No matching problems were found.": "未找到匹配题目。", "One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).": "单日模拟需要 4 题；两日模拟需要 6 题（每天 3 题）。",
+    "Select exactly 4 problems before starting.": "开始前请准确选择 4 道题。", "Select exactly 6 problems before starting.": "开始前请准确选择 6 道题。",
+    "View problem": "查看题目", "Hide": "隐藏", "Close preview": "关闭预览", "PROBLEM PREVIEW": "题目预览", "Preview": "预览", "Choose logo": "选择标志"
+  },
+  ru: {
+    "Training": "Тренировка", "YOUR TRAINING SPACE": "ВАШЕ ПРОСТРАНСТВО ДЛЯ ТРЕНИРОВОК", "Choose a tool for your next step in olympiad mathematics.": "Выберите инструмент для следующего шага в олимпиадной математике.",
+    "Training Plan": "План подготовки", "Turn your target olympiad into a steady weekly preparation plan.": "Составьте устойчивый недельный план подготовки к целевой олимпиаде.",
+    "Daily Problem": "Задача дня", "Solve one carefully selected olympiad problem every day.": "Решайте одну тщательно выбранную олимпиадную задачу каждый день.",
+    "Weekly Challenge": "Еженедельное задание", "Test your ideas with a weekly problem and optional leaderboard.": "Проверьте свои идеи на недельной задаче и в необязательном рейтинге.",
+    "Mock Contests": "Пробные соревнования", "Choose your own questions and practise under contest conditions.": "Выбирайте задачи самостоятельно и тренируйтесь в условиях соревнования.",
+    "My Problem Sets": "Мои подборки задач", "Build focused private collections from the problem bank.": "Создавайте личные подборки из банка задач.",
+    "Community": "Сообщество", "Discover and copy useful public collections from other students.": "Находите и копируйте открытые подборки других учеников.",
+    "Solution Notebook": "Тетрадь решений", "Write proofs, sketch constructions, and keep your work organised.": "Записывайте доказательства, чертите конструкции и храните работу.",
+    "Moderation": "Модерация", "Review your community role and help maintain a useful space.": "Проверяйте свою роль в сообществе и помогайте поддерживать порядок.",
+    "Select your mock problems": "Выберите задачи для пробного экзамена", "BUILD YOUR PAPER": "СОБЕРИТЕ ВАРИАНТ", "Search mock problems": "Поиск задач",
+    "Search by title, contest, topic or problem ID…": "Поиск по названию, олимпиаде, теме или ID…", "Choose problems from the list below. Your selection order is preserved in the paper.": "Выберите задачи ниже. Порядок выбора сохранится в варианте.",
+    "Loading problem options…": "Загрузка задач…", "No matching problems were found.": "Подходящие задачи не найдены.", "One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).": "Для одного дня нужно 4 задачи, для двух дней — 6 (по 3 в день).",
+    "Select exactly 4 problems before starting.": "Перед началом выберите ровно 4 задачи.", "Select exactly 6 problems before starting.": "Перед началом выберите ровно 6 задач.",
+    "View problem": "Посмотреть задачу", "Hide": "Скрыть", "Close preview": "Закрыть просмотр", "PROBLEM PREVIEW": "ПРЕДПРОСМОТР ЗАДАЧИ", "Preview": "Предпросмотр", "Choose logo": "Выбрать логотип"
+  },
+  fr: {
+    "Training": "Entraînement", "YOUR TRAINING SPACE": "VOTRE ESPACE D’ENTRAÎNEMENT", "Choose a tool for your next step in olympiad mathematics.": "Choisissez un outil pour votre prochaine étape en mathématiques olympiques.",
+    "Training Plan": "Plan d’entraînement", "Turn your target olympiad into a steady weekly preparation plan.": "Transformez votre objectif olympique en plan de préparation hebdomadaire.",
+    "Daily Problem": "Problème du jour", "Solve one carefully selected olympiad problem every day.": "Résolvez chaque jour un problème olympique soigneusement choisi.",
+    "Weekly Challenge": "Défi hebdomadaire", "Test your ideas with a weekly problem and optional leaderboard.": "Testez vos idées avec un problème hebdomadaire et un classement facultatif.",
+    "Mock Contests": "Concours blancs", "Choose your own questions and practise under contest conditions.": "Choisissez vos questions et entraînez-vous en conditions de concours.",
+    "My Problem Sets": "Mes séries de problèmes", "Build focused private collections from the problem bank.": "Créez des collections privées ciblées depuis la banque de problèmes.",
+    "Community": "Communauté", "Discover and copy useful public collections from other students.": "Découvrez et copiez les collections publiques d’autres élèves.",
+    "Solution Notebook": "Cahier de solutions", "Write proofs, sketch constructions, and keep your work organised.": "Rédigez des preuves, dessinez des constructions et organisez votre travail.",
+    "Moderation": "Modération", "Review your community role and help maintain a useful space.": "Consultez votre rôle et contribuez à un espace utile.",
+    "Select your mock problems": "Choisissez les problèmes du concours blanc", "BUILD YOUR PAPER": "COMPOSEZ VOTRE SUJET", "Search mock problems": "Rechercher des problèmes",
+    "Search by title, contest, topic or problem ID…": "Rechercher par titre, concours, thème ou ID…", "Choose problems from the list below. Your selection order is preserved in the paper.": "Choisissez les problèmes ci-dessous. L’ordre choisi sera conservé.",
+    "Loading problem options…": "Chargement des problèmes…", "No matching problems were found.": "Aucun problème correspondant trouvé.", "One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).": "Un concours d’un jour nécessite 4 problèmes ; deux jours en nécessitent 6 (3 par jour).",
+    "Select exactly 4 problems before starting.": "Sélectionnez exactement 4 problèmes avant de commencer.", "Select exactly 6 problems before starting.": "Sélectionnez exactement 6 problèmes avant de commencer.",
+    "View problem": "Voir le problème", "Hide": "Masquer", "Close preview": "Fermer l’aperçu", "PROBLEM PREVIEW": "APERÇU DU PROBLÈME", "Preview": "Aperçu", "Choose logo": "Choisir le logo"
+  },
+  de: {
+    "Training": "Training", "YOUR TRAINING SPACE": "DEIN TRAININGSBEREICH", "Choose a tool for your next step in olympiad mathematics.": "Wähle ein Werkzeug für deinen nächsten Schritt in der Olympiadenmathematik.",
+    "Training Plan": "Trainingsplan", "Turn your target olympiad into a steady weekly preparation plan.": "Erstelle einen regelmäßigen Wochenplan für deine Zielolympiade.",
+    "Daily Problem": "Tagesaufgabe", "Solve one carefully selected olympiad problem every day.": "Löse jeden Tag eine sorgfältig ausgewählte Olympiadenaufgabe.",
+    "Weekly Challenge": "Wöchentliche Herausforderung", "Test your ideas with a weekly problem and optional leaderboard.": "Teste deine Ideen mit einer Wochenaufgabe und einer optionalen Rangliste.",
+    "Mock Contests": "Probe-Wettbewerbe", "Choose your own questions and practise under contest conditions.": "Wähle deine Aufgaben selbst und trainiere unter Wettbewerbsbedingungen.",
+    "My Problem Sets": "Meine Aufgabensammlungen", "Build focused private collections from the problem bank.": "Erstelle private Übungssammlungen aus der Aufgabendatenbank.",
+    "Community": "Community", "Discover and copy useful public collections from other students.": "Entdecke und kopiere öffentliche Sammlungen anderer Lernender.",
+    "Solution Notebook": "Lösungsheft", "Write proofs, sketch constructions, and keep your work organised.": "Schreibe Beweise, skizziere Konstruktionen und ordne deine Arbeit.",
+    "Moderation": "Moderation", "Review your community role and help maintain a useful space.": "Prüfe deine Community-Rolle und hilf, einen hilfreichen Raum zu erhalten.",
+    "Select your mock problems": "Wähle deine Probeaufgaben", "BUILD YOUR PAPER": "STELLE DEINE KLAUSUR ZUSAMMEN", "Search mock problems": "Aufgaben suchen",
+    "Search by title, contest, topic or problem ID…": "Nach Titel, Wettbewerb, Thema oder ID suchen…", "Choose problems from the list below. Your selection order is preserved in the paper.": "Wähle unten Aufgaben aus. Die Reihenfolge bleibt im Aufgabenblatt erhalten.",
+    "Loading problem options…": "Aufgaben werden geladen…", "No matching problems were found.": "Keine passenden Aufgaben gefunden.", "One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).": "Ein eintägiger Test benötigt 4 Aufgaben, ein zweitägiger 6 (3 pro Tag).",
+    "Select exactly 4 problems before starting.": "Wähle vor dem Start genau 4 Aufgaben.", "Select exactly 6 problems before starting.": "Wähle vor dem Start genau 6 Aufgaben.",
+    "View problem": "Aufgabe ansehen", "Hide": "Ausblenden", "Close preview": "Vorschau schließen", "PROBLEM PREVIEW": "AUFGABENVORSCHAU", "Preview": "Vorschau", "Choose logo": "Logo auswählen"
+  }
+};
+
 const notebookUiTranslations: Partial<Record<LanguageCode, Dictionary>> = {
 en: {},
   es: { "Notebook": "Cuaderno", "Solution Notebook": "Cuaderno de soluciones", "YOUR MATHEMATICAL WORKSPACE": "TU ESPACIO MATEMÁTICO", "A private space for proofs, calculations, and mathematical ideas.": "Un espacio privado para demostraciones, cálculos e ideas matemáticas.", "Create a notebook": "Crear un cuaderno", "Create a notebook to keep your olympiad solutions and working in one place.": "Crea un cuaderno para guardar tus soluciones olímpicas y tu trabajo en un solo lugar.", "Create notebook": "Crear cuaderno", "e.g. Number Theory": "p. ej., Teoría de números", "Your first notebook starts here.": "Tu primer cuaderno empieza aquí.", "pages": "páginas", "Private": "Privado", "Shared": "Compartido", "Loading notebooks…": "Cargando cuadernos…", "SOLUTION NOTEBOOK": "CUADERNO DE SOLUCIONES", "Capture a proof, sketch a construction, and keep every page together.": "Escribe una demostración, dibuja una construcción y guarda todas las páginas juntas.", "All notebooks": "Todos los cuadernos", "Rename": "Renombrar", "Delete": "Eliminar", "Pages": "Páginas", "PDF pages": "Páginas PDF", "Export PDF": "Exportar PDF", "Choose pages above or leave all unchecked to export the full notebook.": "Elige páginas arriba o deja todas sin marcar para exportar el cuaderno completo.", "Page title": "Título de página", "Page background": "Fondo de página", "Squared": "Cuadrícula", "Lined": "Rayado", "Dotted": "Punteado", "Blank": "En blanco", "Share page": "Compartir página", "Stop sharing page": "Dejar de compartir página", "Share notebook": "Compartir cuaderno", "Stop sharing notebook": "Dejar de compartir cuaderno", "Delete page": "Eliminar página", "Write your proof or calculations here…": "Escribe aquí tu demostración o tus cálculos…", "Mathematical notation · LaTeX": "Notación matemática · LaTeX", "For example: \\\\frac{a}{b} = \\\\sum_{k=1}^{n} k": "Por ejemplo: \\\\frac{a}{b} = \\\\sum_{k=1}^{n} k", "LaTeX expression": "Expresión LaTeX", "Freehand drawing area": "Área de dibujo a mano alzada", "Handwriting sample": "Muestra de escritura", "Undo ink": "Deshacer trazo", "Clear ink": "Borrar trazos", "Saved": "Guardado", "Saving…": "Guardando…", "Unsaved changes": "Cambios sin guardar", "All changes saved": "Todos los cambios guardados", "Notebook title": "Título del cuaderno", "Delete this notebook and all its pages?": "¿Eliminar este cuaderno y todas sus páginas?", "Delete this page?": "¿Eliminar esta página?", "Share link ready": "Enlace para compartir listo", "Sharing disabled": "Compartir desactivado", "Page link ready": "Enlace de página listo", "Page sharing disabled": "Compartir página desactivado", "Link copied": "Enlace copiado", "Copy this sharing link": "Copia este enlace para compartir", "Copy to my notebooks": "Copiar a mis cuadernos", "Copied to your notebooks": "Copiado a tus cuadernos", "Shared by": "Compartido por", "SHARED SOLUTION NOTEBOOK": "CUADERNO DE SOLUCIONES COMPARTIDO", "SHARED SOLUTION PAGE": "PÁGINA DE SOLUCIÓN COMPARTIDA", "Shared page": "Página compartida", "Open Olympiad Intelligence": "Abrir Olympiad Intelligence", "Clear all pen strokes on this page?": "¿Borrar todos los trazos de esta página?", "Notebook text": "Texto del cuaderno", "The notebook request could not be completed.": "No se pudo completar la solicitud del cuaderno." },
@@ -1015,7 +1130,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LanguageContextValue>(() => ({
     language,
     setLanguage,
-    t: (text: string) => translations[language]?.[text] || mockContestPrintTranslations[language]?.[text] || extraTranslations[language]?.[text] || problemBankTranslations[language]?.[text] || notebookUiTranslations[language]?.[text] || notebookDrawingTranslations[language]?.[text] || advancedOverviewTranslations[language]?.[text] || trainingRoadmapTranslations[language]?.[text] || moderationCenterTranslations[language]?.[text] || workspaceUiTranslations[language]?.[text] || customProblemSetTranslations[language]?.[text] || communityCollectionsTranslations[language]?.[text] || text,
+    t: (text: string) => translations[language]?.[text] || mockContestPrintTranslations[language]?.[text] || extraTranslations[language]?.[text] || problemBankTranslations[language]?.[text] || notebookUiTranslations[language]?.[text] || notebookDrawingTranslations[language]?.[text] || advancedOverviewTranslations[language]?.[text] || trainingRoadmapTranslations[language]?.[text] || moderationCenterTranslations[language]?.[text] || workspaceHubTranslations[language]?.[text] || workspaceUiTranslations[language]?.[text] || customProblemSetTranslations[language]?.[text] || communityCollectionsTranslations[language]?.[text] || text,
   }), [language]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;

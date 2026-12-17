@@ -95,6 +95,9 @@ export default function SolutionNotebookPage() {
       return "";
     }
   }, [draft.latex]);
+  const sampleMathHtml = useMemo(() => katex.renderToString("x^2+y^2", {
+    throwOnError: false, strict: "ignore", trust: false, output: "htmlAndMathml",
+  }), []);
 
   const loadList = useCallback(async () => {
     const result = await notebookApi<{ notebooks: NotebookSummary[] }>("/api/notebooks");
@@ -351,6 +354,7 @@ export default function SolutionNotebookPage() {
 
   function pointFromEvent(event: PointerEvent<SVGSVGElement>): StrokePoint {
     const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
     return {
       x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
       y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
@@ -358,18 +362,20 @@ export default function SolutionNotebookPage() {
   }
 
   function startInk(event: PointerEvent<SVGSVGElement>) {
-    if (isSharedView || !notebook) return;
+    if (!inkMode || isSharedView || !notebook || (event.pointerType === "mouse" && event.button !== 0)) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
     drawingRef.current = true;
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Continue drawing without capture when unsupported. */ }
+    const point = pointFromEvent(event);
     updateDraft((current) => ({
       ...current,
-      strokes: [...current.strokes, { points: [pointFromEvent(event)], color: "#2563eb", width: 2.6 }],
+      strokes: [...current.strokes, { points: [point], color: "#2563eb", width: 2.6 }],
     }));
   }
 
   function drawInk(event: PointerEvent<SVGSVGElement>) {
-    if (!drawingRef.current || isSharedView) return;
+    if (!inkMode || !drawingRef.current || isSharedView) return;
+    event.preventDefault();
     const point = pointFromEvent(event);
     updateDraft((current) => ({
       ...current,
@@ -483,7 +489,7 @@ export default function SolutionNotebookPage() {
           <select aria-label={t("Page background")} value={background} onChange={(event) => { setBackground(event.target.value as NotebookPage["background"]); setDirty(true); }}>
             <option value="squared">{t("Squared")}</option><option value="lined">{t("Lined")}</option><option value="dotted">{t("Dotted")}</option><option value="blank">{t("Blank")}</option>
           </select>
-          <button type="button" onClick={() => setInkMode((current) => !current)}>{inkMode ? t("Stop drawing") : t("Draw")}</button>
+          <button type="button" aria-pressed={inkMode} className={inkMode ? "is-active" : ""} onClick={() => setInkMode((current) => !current)}>{inkMode ? t("Stop drawing") : t("Draw")}</button>
           <button type="button" onClick={sharePage} disabled={busy}>{activePage?.has_shared_link ? t("Stop sharing page") : t("Share page")}</button>
           <button type="button" onClick={shareNotebook} disabled={busy}>{notebook.has_shared_link ? t("Stop sharing notebook") : t("Share notebook")}</button>
           <button type="button" onClick={removePage} disabled={busy || notebook.pages.length <= 1}>{t("Delete page")}</button>
@@ -496,13 +502,13 @@ export default function SolutionNotebookPage() {
               <textarea value={draft.latex} onChange={(event) => updateDraft((current) => ({ ...current, latex: event.target.value }))} placeholder={t("For example: \\frac{a}{b} = \\sum_{k=1}^{n} k")} aria-label={t("LaTeX expression")}/>
               {latexHtml && <div className="oi-notebook-math-preview" dangerouslySetInnerHTML={{ __html: latexHtml }}/>}
             </div>
-            <svg ref={svgRef} className={"oi-notebook-ink-layer" + (inkMode ? " is-active" : "")} viewBox="0 0 1000 1414" preserveAspectRatio="none" aria-label={t("Freehand drawing area")} onPointerDown={startInk} onPointerMove={drawInk} onPointerUp={endInk} onPointerCancel={endInk} onLostPointerCapture={endInk}>
+            <svg ref={svgRef} className={"oi-notebook-ink-layer" + (inkMode ? " is-active" : "")} style={{ touchAction: "none", background: "transparent", opacity: 1 }} viewBox="0 0 1000 1414" preserveAspectRatio="none" aria-label={t("Freehand drawing area")} onPointerDown={startInk} onPointerMove={drawInk} onPointerUp={endInk} onPointerCancel={endInk} onLostPointerCapture={endInk}>
               {draft.strokes.map((stroke, index) => <path key={index} d={strokePath(stroke.points)} fill="none" stroke={stroke.color || "#2563eb"} strokeWidth={stroke.width || 2.6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>)}
             </svg>
           </div>
         </div>
         <div className="oi-notebook-editor-footer">
-          <div><span>{t("Handwriting sample")}</span><strong style={{ fontFamily: fontForLanguage(language) }}>Əə Çç Şş Öö Ğğ İi Iı · x² + y²</strong></div>
+          <div className="oi-notebook-sample"><span>{t("Handwriting sample")}</span><strong style={{ fontFamily: fontForLanguage(language) }}>A a&nbsp;&nbsp; B b&nbsp;&nbsp; C c</strong><span className="oi-notebook-sample-math" dangerouslySetInnerHTML={{ __html: sampleMathHtml }} /></div>
           <div className="oi-notebook-ink-actions"><button type="button" onClick={undoInk} disabled={!draft.strokes.length}>{t("Undo ink")}</button><button type="button" onClick={clearInk} disabled={!draft.strokes.length}>{t("Clear ink")}</button><span aria-live="polite">{saving ? t("Saving…") : dirty ? t("Unsaved changes") : success || t("All changes saved")}</span></div>
         </div>
         {error && <p className="oi-notebook-error" role="alert">{t(error)}</p>}

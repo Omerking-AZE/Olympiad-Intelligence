@@ -406,6 +406,35 @@ def build_mock_problem_plan(problem_rows, exam_days, rng=None):
     return result
 
 
+def build_selected_mock_problem_plan(problem_rows, selected_ids, exam_days):
+    """Build a mock paper from exactly the problem IDs chosen by the student."""
+    if type(exam_days) is not int or exam_days not in (1, 2):
+        raise ValueError("A mock exam must contain one or two days.")
+    expected = 4 if exam_days == 1 else 6
+    if not isinstance(selected_ids, list) or len(selected_ids) != expected:
+        raise ValueError(f"Select exactly {expected} problems for this mock exam.")
+    if any(not isinstance(problem_id, str) or not problem_id.strip() for problem_id in selected_ids):
+        raise ValueError("Every selected problem must have a valid ID.")
+    if len(set(selected_ids)) != expected:
+        raise ValueError("A problem can only be selected once.")
+
+    available = {str(dict(row).get("problem_id")): dict(row) for row in problem_rows}
+    missing = [problem_id for problem_id in selected_ids if problem_id not in available]
+    if missing:
+        raise ValueError("One or more selected problems are no longer available.")
+    plan = []
+    for index, problem_id in enumerate(selected_ids):
+        problem = available[problem_id]
+        statement = problem.get("problem_text_en") or problem.get("problem_text_original") or ""
+        if not str(statement).strip():
+            raise ValueError("Every selected problem must have a statement.")
+        plan.append({
+            "day_number": 1 if exam_days == 1 or index < 3 else 2,
+            **problem,
+        })
+    return plan
+
+
 def mock_contest_score(problem_ids, results):
     """Sum the official-style 0–7 mark awarded to each problem."""
     if not isinstance(problem_ids, list) or not problem_ids:
@@ -820,6 +849,22 @@ def skill_for_domain(domain, problem_type=None):
     return "reasoning"
 
 
+def image_urls_from_json(value):
+    """Convert stored dataset filenames to same-origin, cacheable image URLs."""
+    try:
+        names = json.loads(value or "[]") if isinstance(value, str) else value
+    except (TypeError, json.JSONDecodeError):
+        names = []
+    if not isinstance(names, list):
+        return []
+    result = []
+    for item in names:
+        name = str(item or "")
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,90}\.png", name):
+            result.append("/api/images/" + quote(name))
+    return result
+
+
 def safe_problem(row, user_id, db, last_result=None):
     try:
         topics = json.loads(row["topics_json"] or "[]")
@@ -861,7 +906,7 @@ def safe_problem(row, user_id, db, last_result=None):
         "translation_status": row["translation_status"],
         "display_language": "English" if is_english else row["language"],
         "is_machine_translated": row["translation_status"] == "machine_translated_review_needed",
-        "images": ["/api/images/" + name for name in image_names],
+        "images": image_urls_from_json(image_names),
         "topics": topics,
         "last_result": last_result,
         "final_answer": row["final_answer"],
@@ -1504,7 +1549,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
                     items = db.execute(
                         """
                         SELECT i.problem_id, i.position, p.title, p.competition, p.domain,
-                               p.difficulty_score
+                               p.difficulty_score, p.problem_text_en, p.problem_text_original,
+                               p.images_json, p.source_booklet, p.booklet_source
                         FROM problem_set_items i
                         JOIN problems p ON p.problem_id=i.problem_id
                         WHERE i.set_id=?
@@ -1512,12 +1558,72 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         """,
                         (set_id,),
                     ).fetchall()
+                detailed_items = []
+                for item in items:
+                    entry = dict(item)
+                    english_statement = entry.pop("problem_text_en", None)
+                    original_statement = entry.pop("problem_text_original", None)
+                    entry["problem_text"] = english_statement or original_statement or ""
+                    entry["images"] = image_urls_from_json(entry.pop("images_json", "[]"))
+                    booklet = entry.pop("source_booklet", None) or entry.pop("booklet_source", None)
+                    entry.pop("booklet_source", None)
+                    entry["source_booklet"] = booklet
+                    detailed_items.append(entry)
                 self.send_json(200, {
                     "ok": True, "set": dict(problem_set),
-                    "items": [dict(item) for item in items],
+                    "items": detailed_items,
                 })
                 return
             self.send_json(404, {"ok": False, "error": "Problem set not found."})
+            return
+
+        if path == "/api/mock-contests/problem-options":
+            user_id = self.require_user()
+            if user_id is None:
+                return
+            params = parse_qs(parsed.query)
+            query = str((params.get("q") or [""])[0]).strip()[:120]
+            try:
+                limit = min(80, max(10, int((params.get("limit") or ["60"])[0])))
+            except (TypeError, ValueError):
+                limit = 60
+            with connect() as db:
+                if query:
+                    pattern = "%" + query + "%"
+                    rows = db.execute(
+                        """
+                        SELECT problem_id, title, competition, domain, difficulty_score,
+                               problem_text_en, problem_text_original, images_json
+                        FROM problems
+                        WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''
+                          AND (problem_id LIKE ? OR title LIKE ? OR competition LIKE ? OR domain LIKE ?)
+                        ORDER BY difficulty_score ASC, title COLLATE NOCASE, problem_id
+                        LIMIT ?
+                        """,
+                        (pattern, pattern, pattern, pattern, limit),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        """
+                        SELECT problem_id, title, competition, domain, difficulty_score,
+                               problem_text_en, problem_text_original, images_json
+                        FROM problems
+                        WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''
+                        ORDER BY difficulty_score ASC, title COLLATE NOCASE, problem_id
+                        LIMIT ?
+                        """,
+                        (limit,),
+                    ).fetchall()
+            options = []
+            for row in rows:
+                item = dict(row)
+                statement = item.pop("problem_text_en", None) or item.pop("problem_text_original", None) or ""
+                item.pop("problem_text_original", None)
+                item["problem_text"] = statement
+                item["images"] = image_urls_from_json(item.pop("images_json", "[]"))
+                item["difficulty_score"] = round(float(item.get("difficulty_score") or 0), 1)
+                options.append(item)
+            self.send_json(200, {"ok": True, "problems": options, "count": len(options)})
             return
 
         if path == "/api/mock-contests":
@@ -1597,7 +1703,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "competition": answer["competition"],
                         "domain": answer["domain"],
                         "problem_text": answer["problem_text_en"] or answer["problem_text_original"] or "",
-                        "images": json.loads(answer["problem_images"] or "[]"),
+                        "images": image_urls_from_json(answer["problem_images"]),
                         "difficulty_score": answer["difficulty_score"],
                         "source_booklet": answer["source_booklet"] or answer["booklet_source"],
                         "solution_text": answer["solution_text"] if day["status"] == "in_progress" else "",
@@ -1664,7 +1770,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
                         "competition": challenge["competition"],
                         "domain": challenge["domain"],
                         "problem_text": challenge["problem_text_en"] or challenge["problem_text_original"] or "",
-                        "images": json.loads(challenge["images_json"] or "[]"),
+                        "images": image_urls_from_json(challenge["images_json"]),
                         "difficulty_score": challenge["difficulty_score"],
                         "source_booklet": challenge["source_booklet"] or challenge["booklet_source"],
                     },
@@ -1744,10 +1850,20 @@ class PlatformHandler(BaseHTTPRequestHandler):
             if not content:
                 self.send_json(404, {"ok": False, "error": "Image not found"})
                 return
+            etag = '"' + hashlib.sha256(content).hexdigest() + '"'
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("Vercel-CDN-Cache-Control", "public, s-maxage=31536000, stale-while-revalidate=86400")
+                self.send_header("Cache-Control", "public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable")
+                self.send_header("ETag", etag)
+                self.end_headers()
+                return
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(content)))
-            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("Vercel-CDN-Cache-Control", "public, s-maxage=31536000, stale-while-revalidate=86400")
+            self.send_header("Cache-Control", "public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable")
+            self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(content)
@@ -2889,6 +3005,15 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 self.send_json(400, {"ok": False, "error": "Choose a one-day or two-day mock exam."})
                 return
             total_questions = 4 if exam_days == 1 else 6
+            selected_ids = payload.get("problem_ids")
+            if selected_ids is not None and (
+                not isinstance(selected_ids, list)
+                or len(selected_ids) != total_questions
+                or any(not isinstance(problem_id, str) for problem_id in selected_ids)
+                or len(set(selected_ids)) != total_questions
+            ):
+                self.send_json(400, {"ok": False, "error": f"Select exactly {total_questions} different problems."})
+                return
             started = datetime.now(timezone.utc)
             deadline = started + timedelta(minutes=270)
             with connect() as db:
@@ -2908,15 +3033,19 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 problem_rows = db.execute(
                     """
                     SELECT problem_id, title, competition, domain, problem_type, topics_json,
-                           difficulty_score, source_booklet, booklet_source
+                           difficulty_score, source_booklet, booklet_source,
+                           problem_text_en, problem_text_original, images_json
                     FROM problems
                     WHERE COALESCE(problem_text_en, problem_text_original, '') <> ''
                     """
                 ).fetchall()
                 try:
-                    plan = build_mock_problem_plan(problem_rows, exam_days)
+                    if selected_ids is not None:
+                        plan = build_selected_mock_problem_plan(problem_rows, selected_ids, exam_days)
+                    else:
+                        plan = build_mock_problem_plan(problem_rows, exam_days)
                 except ValueError as error:
-                    self.send_json(503, {"ok": False, "error": str(error)})
+                    self.send_json(400 if selected_ids is not None else 503, {"ok": False, "error": str(error)})
                     return
                 problem_ids = [item["problem_id"] for item in plan]
                 cursor = db.execute(
