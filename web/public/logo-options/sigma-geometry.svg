@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="82" fill="#020b28"/><circle cx="256" cy="256" r="184" fill="none" stroke="#3157a2" stroke-width="9"/><path d="M150 142h218v65H248l72 75-80 88h128v66H148l118-154Z" fill="#f4f7ff"/><path d="m320 205 74 108H246Z" fill="none" stroke="#51d4e8" stroke-width="12" stroke-linejoin="round"/><path d="M89 365c92 91 239 45 337-145" fill="none" stroke="#1cb4ed" stroke-width="20" stroke-linecap="round"/><path d="m393 82 13 28 31 3-24 20 7 30-27-16-27 16 7-30-24-20 31-3Z" fill="#fff"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">Orbital Geometry Sigma</title><desc id="desc">Your concept, redrawn as a crisp vector mark. Vector logo concept for Olympiad Intelligence.</desc>
+<defs>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4778F5"/><stop offset="1" stop-color="#24D6E8"/></linearGradient>
+<linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16B8E8"/><stop offset="1" stop-color="#56F0E6"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C8D9F7"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#1A4F9B" stop-opacity=".34"/><stop offset="1" stop-color="#07132F" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="104" fill="#06112D"/><circle cx="256" cy="250" r="205" fill="url(#halo)"/>
+
+<g fill="none" stroke="#34569A" stroke-width="5" opacity=".7"><circle cx="256" cy="256" r="174"/><ellipse cx="256" cy="256" rx="80" ry="174"/><path d="M82 256H430M108 174H404M108 338H404M256 78V434"/></g>
+<path d="M140 151H355V190H215L280 255L208 322H356V361H135L228 255Z" fill="url(#white)"/>
+<path d="M239 270L273 218L325 284" fill="none" stroke="url(#cyan)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M356 131C420 153 443 207 416 260C390 315 297 365 179 403C113 424 86 403 97 366" fill="none" stroke="url(#blue)" stroke-width="17" stroke-linecap="round"/>
+<path d="M377 96L388 124L416 135L388 146L377 174L366 146L338 135L366 124Z" fill="#fff"/></svg>

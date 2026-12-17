@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="82" fill="#06132d"/><path d="M144 130h228v62H242l93 64-93 64h130v62H142l124-126Z" fill="#fff"/><path d="M352 126v260" stroke="#39d1e5" stroke-width="12" stroke-linecap="round"/><circle cx="352" cy="126" r="18" fill="#39d1e5"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">Sigma Monogram</title><desc id="desc">A bold, minimal mathematical identity. Vector logo concept for Olympiad Intelligence.</desc>
+<defs>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4778F5"/><stop offset="1" stop-color="#24D6E8"/></linearGradient>
+<linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16B8E8"/><stop offset="1" stop-color="#56F0E6"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C8D9F7"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#1A4F9B" stop-opacity=".34"/><stop offset="1" stop-color="#07132F" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="104" fill="#06112D"/><circle cx="256" cy="250" r="205" fill="url(#halo)"/>
+
+<path d="M147 124H365V168H230L302 255L230 344H365V388H147L239 255Z" fill="url(#white)"/>
+<path d="M112 112V82H142M370 82H400V112M112 400V430H142M370 430H400V400" fill="none" stroke="url(#blue)" stroke-width="8" stroke-linecap="round"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="#24477F" stroke-width="3" stroke-dasharray="3 15"/></svg>

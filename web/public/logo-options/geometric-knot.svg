@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">Geometric Knot</title><desc id="desc">A continuous, interlocking six-point construction. Vector logo concept for Olympiad Intelligence.</desc>
+<defs>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4778F5"/><stop offset="1" stop-color="#24D6E8"/></linearGradient>
+<linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16B8E8"/><stop offset="1" stop-color="#56F0E6"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C8D9F7"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#1A4F9B" stop-opacity=".34"/><stop offset="1" stop-color="#07132F" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="104" fill="#06112D"/><circle cx="256" cy="250" r="205" fill="url(#halo)"/>
+
+<path d="M256 100L365 163L365 286L256 349L147 286L147 163Z" fill="none" stroke="url(#blue)" stroke-width="17" stroke-linejoin="round"/>
+<path d="M147 163L256 226L365 163M147 286L256 226L365 286M256 100V349" fill="none" stroke="#D7E7FF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M210 222L256 196L302 222L302 274L256 300L210 274Z" fill="#06112D" stroke="#4ADCE9" stroke-width="6"/>
+<circle cx="256" cy="248" r="13" fill="#F5FAFF"/></svg>
