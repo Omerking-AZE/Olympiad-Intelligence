@@ -68,14 +68,6 @@ function recommendationReason(kind: string, t: (value: string) => string) {
   }
 }
 
-async function loadOverview(start: string, end: string, view: "weekly" | "monthly") {
-  const params = new URLSearchParams({ start, end, view });
-  const response = await fetch("/api/overview?" + params.toString(), { credentials: "same-origin" });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || "Overview could not be loaded.");
-  return payload as OverviewPayload;
-}
-
 export default function AdvancedOverview({ profile, onProblemBank }: {
   profile: StudentIntelligence;
   onProblemBank: () => void;
