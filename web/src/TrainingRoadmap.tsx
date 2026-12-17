@@ -122,7 +122,7 @@ export default function TrainingRoadmap({ onProblemBank }: { onProblemBank: () =
 
   useEffect(() => {
     const query = olympiadQuery.trim();
-    if (query.length < 2) { setOlympiadOptions([]); setOlympiadLoading(false); return; }
+    if (query.length < 2) return;
     let active = true;
     const timer = window.setTimeout(() => {
       setOlympiadLoading(true);
@@ -239,10 +239,15 @@ export default function TrainingRoadmap({ onProblemBank }: { onProblemBank: () =
               <div className="oi-roadmap-olympiad-search">
                 <label htmlFor="oi-roadmap-olympiad">{t("Target olympiad")}</label>
                 <input id="oi-roadmap-olympiad" value={olympiadQuery}
-                  onChange={(event) => { setOlympiadQuery(event.target.value); setTarget(""); }}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setOlympiadQuery(value);
+                    setTarget("");
+                    if (value.trim().length < 2) { setOlympiadOptions([]); setOlympiadLoading(false); }
+                  }}
                   autoComplete="off" maxLength={80}
                   placeholder={t("Search IMO, JBMO, APMO, EGMO…")} />
-                {target && <div className="oi-roadmap-selected-olympiad"><strong>{target}</strong><button type="button" onClick={() => { setTarget(""); setOlympiadQuery(""); }}>{t("Change")}</button></div>}
+                {target && <div className="oi-roadmap-selected-olympiad"><strong>{target}</strong><button type="button" onClick={() => { setTarget(""); setOlympiadQuery(""); setOlympiadOptions([]); setOlympiadLoading(false); }}>{t("Change")}</button></div>}
                 {olympiadLoading && <small>{t("Searching olympiads…")}</small>}
                 {!olympiadLoading && olympiadQuery.trim().length >= 2 && olympiadOptions.length > 0 && <div className="oi-roadmap-olympiad-results">
                   {olympiadOptions.map((competition) => <button type="button" key={competition} onClick={() => { setTarget(competition); setOlympiadQuery(competition); setOlympiadOptions([]); }}>{competition}</button>)}
