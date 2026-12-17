@@ -1862,7 +1862,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Vercel-CDN-Cache-Control", "public, s-maxage=31536000, stale-while-revalidate=86400")
-                self.send_header("Cache-Control", "public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable")
+            self.send_header("Cache-Control", "public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable")
             self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
