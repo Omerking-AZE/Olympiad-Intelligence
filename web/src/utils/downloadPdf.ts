@@ -21,10 +21,13 @@ async function inlineSafeImage(image: HTMLImageElement): Promise<void> {
   const source = image.currentSrc || image.getAttribute("src") || "";
   if (!source || source.startsWith("data:")) return;
   const url = new URL(source, window.location.href);
+  let fetchUrl = url.href;
   if (url.origin !== window.location.origin) {
-    throw new Error("PDF export only accepts platform-hosted images. Reopen the problem so its image can load from the platform first.");
+    const proxy = new URL("/api/images/proxy", window.location.origin);
+    proxy.searchParams.set("url", url.href);
+    fetchUrl = proxy.href;
   }
-  const response = await fetch(url.href, { credentials: "same-origin", cache: "force-cache" });
+  const response = await fetch(fetchUrl, { credentials: "same-origin", cache: "force-cache" });
   if (!response.ok) throw new Error("A problem image could not be loaded for PDF export.");
   const blob = await response.blob();
   if (!blob.type.startsWith("image/")) throw new Error("The image service returned an invalid file.");
@@ -75,7 +78,7 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
         );
       } catch (reason) {
         reject(reason instanceof DOMException && reason.name === "SecurityError"
-          ? new Error("A cross-origin image was blocked from PDF export. Reload the question and try again.")
+          ? new Error("The PDF renderer could not inline one of the problem images. Reopen the question and try again.")
           : reason);
       }
     });

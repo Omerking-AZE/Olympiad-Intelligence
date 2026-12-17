@@ -124,8 +124,8 @@ class TestTrainingRoadmapStorage(unittest.TestCase):
                     """
                     INSERT INTO problems(
                         problem_id, title, domain, problem_type, topics_json,
-                        difficulty_score, imported_at
-                    ) VALUES (?, ?, ?, ?, '[]', ?, '2026-12-01T00:00:00+00:00')
+                        competition, difficulty_score, imported_at
+                    ) VALUES (?, ?, ?, ?, '[]', 'IMO', ?, '2026-12-01T00:00:00+00:00')
                     """,
                     (
                         f"{skill}-{index}",
