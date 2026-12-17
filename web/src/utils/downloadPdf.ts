@@ -7,6 +7,65 @@ function join(parts: Uint8Array[]): Uint8Array {
   for (const part of parts) { result.set(part, offset); offset += part.length; }
   return result;
 }
+function decodeCssContent(value: string): string | null {
+  const match = /^(['"])([\s\S]*)\1$/.exec(value.trim());
+  if (!match) return null;
+  return match[2].replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_sequence, hex: string | undefined, escaped: string | undefined) => {
+    if (hex) {
+      const codePoint = Number.parseInt(hex, 16);
+      return codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : "";
+    }
+    return escaped === "a" || escaped === "A" ? "\n" : escaped || "";
+  });
+}
+
+function copyPseudoElement(source: HTMLElement, target: HTMLElement, pseudo: "::before" | "::after") {
+  let computed: CSSStyleDeclaration;
+  try {
+    computed = window.getComputedStyle(source, pseudo);
+  } catch {
+    return;
+  }
+  const content = computed.content.trim();
+  if (computed.display === "none" || content === "none" || content === "normal") return;
+
+  const imageContent = /^url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)$/i.exec(content);
+  const generatedText = imageContent ? null : decodeCssContent(content);
+  const hasDecoration = computed.backgroundImage !== "none" ||
+    computed.borderTopWidth !== "0px" || computed.borderRightWidth !== "0px" ||
+    computed.borderBottomWidth !== "0px" || computed.borderLeftWidth !== "0px" ||
+    computed.boxShadow !== "none" || computed.width !== "auto" || computed.height !== "auto";
+  if (generatedText === null && !imageContent && !hasDecoration) return;
+
+  const pseudoNode = document.createElement("span");
+  pseudoNode.setAttribute("aria-hidden", "true");
+  pseudoNode.setAttribute("data-pdf-generated-pseudo", pseudo);
+  for (let index = 0; index < computed.length; index += 1) {
+    const property = computed.item(index);
+    if (property === "content" || property === "quotes") continue;
+    pseudoNode.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
+  }
+  pseudoNode.style.setProperty("box-sizing", "border-box");
+  pseudoNode.style.setProperty("animation", "none");
+  pseudoNode.style.setProperty("transition", "none");
+  pseudoNode.style.setProperty("transform", "none");
+
+  if (imageContent) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.src = (imageContent[1] ?? imageContent[2] ?? imageContent[3] ?? "").trim();
+    image.style.width = "100%";
+    image.style.height = "100%";
+    image.style.objectFit = computed.objectFit || "contain";
+    pseudoNode.append(image);
+  } else if (generatedText !== null) {
+    pseudoNode.textContent = generatedText;
+  }
+
+  if (pseudo === "::before") target.insertBefore(pseudoNode, target.firstChild);
+  else target.append(pseudoNode);
+}
+
 function computedClone(source: HTMLElement | SVGElement, target: HTMLElement | SVGElement) {
   const computed = window.getComputedStyle(source);
   for (let index = 0; index < computed.length; index += 1) {
@@ -27,6 +86,11 @@ function computedClone(source: HTMLElement | SVGElement, target: HTMLElement | S
       computedClone(child, cloned);
     }
   });
+
+  if (source instanceof HTMLElement && target instanceof HTMLElement) {
+    copyPseudoElement(source, target, "::before");
+    copyPseudoElement(source, target, "::after");
+  }
 }
 
 function readAsDataUrl(blob: Blob): Promise<string> {
@@ -40,6 +104,9 @@ function readAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
+const SAFE_RASTER_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
+
 async function inlineAssetUrl(source: string): Promise<string> {
   const value = source.trim();
   if (!value || value.startsWith("#") || value.startsWith("data:")) return value;
@@ -50,7 +117,9 @@ async function inlineAssetUrl(source: string): Promise<string> {
   } catch {
     throw new Error("A problem image has an invalid address and could not be added to the PDF.");
   }
-  if (!["http:", "https:", "blob:"].includes(url.protocol)) return value;
+  if (!["http:", "https:", "blob:"].includes(url.protocol)) {
+    throw new Error("A problem image uses an unsupported address and could not be added to the PDF.");
+  }
 
   let fetchUrl = url.href;
   if (url.protocol !== "blob:" && url.origin !== window.location.origin) {
@@ -59,35 +128,52 @@ async function inlineAssetUrl(source: string): Promise<string> {
     fetchUrl = proxy.href;
   }
 
-  const response = await fetch(fetchUrl, {
-    credentials: "same-origin",
-    cache: "force-cache",
-  });
-  if (!response.ok) throw new Error("A problem image could not be loaded for PDF export.");
+  let response: Response;
+  try {
+    response = await fetch(fetchUrl, {
+      credentials: "same-origin",
+      cache: "force-cache",
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new Error("A problem image from " + url.host + " could not be fetched for PDF export.");
+  }
+  if (!response.ok) {
+    throw new Error("A problem image from " + url.host + " could not be safely embedded in the PDF.");
+  }
 
   const blob = await response.blob();
+  if (blob.size < 1 || blob.size > MAX_INLINE_IMAGE_BYTES) {
+    throw new Error("A problem image from " + url.host + " is empty or exceeds the PDF image size limit.");
+  }
   const mimeType = (blob.type || response.headers.get("content-type") || "")
     .split(";")[0]
     .trim()
     .toLowerCase();
-  if (!mimeType.startsWith("image/")) {
-    throw new Error("The image service returned an invalid file.");
+  if (!SAFE_RASTER_IMAGE_TYPES.has(mimeType)) {
+    throw new Error("A problem image from " + url.host + " has an unsupported image format.");
   }
   return readAsDataUrl(blob);
 }
 
 async function inlineSafeImage(image: HTMLImageElement): Promise<void> {
-  const source = image.currentSrc || image.getAttribute("src") || image.src || "";
+  // Freeze the browser's selected picture candidate before detaching the clone.
+  const source = image.currentSrc || image.getAttribute("src") ||
+    image.getAttribute("data-src") || image.getAttribute("data-lazy-src") || image.src || "";
+  image.removeAttribute("srcset");
+  image.removeAttribute("sizes");
+  image.removeAttribute("crossorigin");
+  image.removeAttribute("data-src");
+  image.removeAttribute("data-lazy-src");
+  image.removeAttribute("data-original");
   if (!source || source.startsWith("data:")) return;
 
   const dataUrl = await inlineAssetUrl(source);
-  image.removeAttribute("srcset");
-  image.removeAttribute("crossorigin");
   image.src = dataUrl;
   try {
     await image.decode();
   } catch {
-    // Detached clones may reject decode() even when their data URL is valid.
+    throw new Error("A problem image was fetched but the browser could not decode it for PDF export.");
   }
 }
 
@@ -119,22 +205,28 @@ async function inlineElementAssets(root: HTMLElement): Promise<void> {
     if (element instanceof HTMLImageElement) {
       await inlineSafeImage(element);
     } else if (element instanceof HTMLSourceElement) {
-      // A picture source could override the inlined img through srcset.
+      // Picture candidates are frozen into the selected img before this pass.
       element.removeAttribute("srcset");
       element.removeAttribute("src");
-    } else if (element instanceof HTMLVideoElement && element.getAttribute("poster")) {
-      const poster = await inlineAssetUrl(element.getAttribute("poster") || "");
-      element.setAttribute("poster", poster);
+    } else if (element instanceof HTMLVideoElement) {
+      const posterSource = element.getAttribute("poster");
+      if (posterSource) element.setAttribute("poster", await inlineAssetUrl(posterSource));
+      element.removeAttribute("src");
+      element.querySelectorAll("source,track").forEach((source) => source.remove());
     }
 
-    if (element.namespaceURI === "http://www.w3.org/2000/svg" &&
-      (element.localName === "image" || element.localName === "feimage")) {
+    if (element.namespaceURI === "http://www.w3.org/2000/svg") {
+      const name = element.localName.toLowerCase();
       const href = element.getAttribute("href") ||
         element.getAttributeNS("http://www.w3.org/1999/xlink", "href") || "";
-      if (href && !href.startsWith("#") && !href.startsWith("data:")) {
+      if ((name === "image" || name === "feimage") && href && !href.startsWith("#") && !href.startsWith("data:")) {
         const dataUrl = await inlineAssetUrl(href);
         element.setAttribute("href", dataUrl);
         element.removeAttribute("xlink:href");
+      } else if (name === "use" && href && !href.startsWith("#") && !href.startsWith("data:")) {
+        // External SVG symbol files may recursively load arbitrary resources.
+        element.remove();
+        return;
       }
     }
 
@@ -143,14 +235,56 @@ async function inlineElementAssets(root: HTMLElement): Promise<void> {
       for (let index = 0; index < style.length; index += 1) {
         const property = style.item(index);
         const value = style.getPropertyValue(property);
-        if (!value.includes("url(")) continue;
+        if (!value.toLowerCase().includes("url(")) continue;
         const inlined = await inlineCssUrls(value);
         if (inlined !== value) {
           style.setProperty(property, inlined, style.getPropertyPriority(property));
         }
       }
+
+      // SVG presentation attributes (fill, filter, mask, marker, etc.) may
+      // contain CSS url() references without appearing in element.style.
+      for (const attribute of Array.from(element.attributes)) {
+        if (attribute.name === "style" || !attribute.value.toLowerCase().includes("url(")) continue;
+        const inlined = await inlineCssUrls(attribute.value);
+        if (inlined !== attribute.value) element.setAttribute(attribute.name, inlined);
+      }
     }
   }));
+}
+
+function collectExternalResourceHosts(root: HTMLElement): string[] {
+  const hosts = new Set<string>();
+  const inspectUrl = (value: string) => {
+    const candidate = value.trim().replace(/^['"]|['"]$/g, "");
+    if (!candidate || candidate.startsWith("#") || candidate.startsWith("data:") || candidate.startsWith("blob:")) return;
+    try {
+      const url = new URL(candidate, window.location.href);
+      if ((url.protocol === "http:" || url.protocol === "https:") &&
+        url.origin !== window.location.origin) hosts.add(url.host);
+    } catch {
+      hosts.add("invalid-resource-url");
+    }
+  };
+
+  const elements = [root, ...Array.from(root.querySelectorAll("*"))];
+  for (const element of elements) {
+    for (const attribute of Array.from(element.attributes)) {
+      const name = attribute.name.toLowerCase();
+      if (["src", "poster", "data"].includes(name)) inspectUrl(attribute.value);
+      if (element.namespaceURI === "http://www.w3.org/2000/svg" &&
+        ["href", "xlink:href"].includes(name) &&
+        (element.localName.toLowerCase() === "image" || element.localName.toLowerCase() === "feimage" ||
+          element.localName.toLowerCase() === "use")) inspectUrl(attribute.value);
+      if (attribute.value.toLowerCase().includes("url(")) {
+        const pattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi;
+        for (const match of attribute.value.matchAll(pattern)) {
+          inspectUrl(match[1] ?? match[2] ?? match[3] ?? "");
+        }
+      }
+    }
+  }
+  return Array.from(hosts).slice(0, 4);
 }
 
 async function waitForImages(root: HTMLElement) {
@@ -158,8 +292,19 @@ async function waitForImages(root: HTMLElement) {
     image.loading = "eager";
     if (!image.complete) {
       await new Promise<void>((resolve) => {
-        image.addEventListener("load", () => resolve(), { once: true });
-        image.addEventListener("error", () => resolve(), { once: true });
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          window.clearTimeout(timeout);
+          image.removeEventListener("load", finish);
+          image.removeEventListener("error", finish);
+          resolve();
+        };
+        const timeout = window.setTimeout(finish, 8000);
+        image.addEventListener("load", finish, { once: true });
+        image.addEventListener("error", finish, { once: true });
+        if (image.complete) finish();
       });
     }
     if (image.complete && image.naturalWidth > 0) {
@@ -177,7 +322,21 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
   const height = Math.max(1, Math.ceil(element.scrollHeight || element.getBoundingClientRect().height));
   const clone = element.cloneNode(true) as HTMLElement;
   computedClone(element, clone);
+
+  // Computed styles are already copied to each node. Keeping source stylesheets
+  // would reintroduce @import, @font-face and pseudo-element URL fetches inside
+  // the SVG foreignObject, bypassing the resource inliner.
+  clone.querySelectorAll("style, link, base, script, iframe, object, embed, audio, track").forEach((node) => node.remove());
+  clone.querySelectorAll("video").forEach((video) => {
+    video.removeAttribute("src");
+    video.querySelectorAll("source, track").forEach((source) => source.remove());
+  });
+
   await inlineElementAssets(clone);
+  const externalHosts = collectExternalResourceHosts(clone);
+  if (externalHosts.length) {
+    throw new Error("PDF export stopped because unembedded resources remain from: " + externalHosts.join(", ") + ".");
+  }
 
   clone.style.setProperty("display", "block");
   clone.style.setProperty("position", "relative");
@@ -211,10 +370,10 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
   try {
     const image = new Image();
     image.decoding = "async";
-    image.src = source;
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve();
       image.onerror = () => reject(new Error("This page could not be rendered for PDF export."));
+      image.src = source;
     });
 
     const scale = Math.min(1600 / width, 2200 / height);
@@ -229,6 +388,18 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
     const drawHeight = height * scale;
     context.drawImage(image, (1600 - drawWidth) / 2, (2200 - drawHeight) / 2, drawWidth, drawHeight);
 
+    try {
+      // getImageData is the supported origin-clean probe; there is no public
+      // canvas.isOriginClean property. It pinpoints taint before PDF encoding.
+      context.getImageData(0, 0, 1, 1);
+    } catch {
+      const remainingHosts = collectExternalResourceHosts(clone);
+      const detail = remainingHosts.length
+        ? " Remaining external host(s): " + remainingHosts.join(", ") + "."
+        : " The browser reports a cross-origin resource in the rendered SVG.";
+      throw new Error("PDF export was blocked by an embedded external resource." + detail);
+    }
+
     const blob = await new Promise<Blob>((resolve, reject) => {
       try {
         canvas.toBlob(
@@ -240,7 +411,7 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
         );
       } catch (reason) {
         reject(reason instanceof DOMException && reason.name === "SecurityError"
-          ? new Error("A problem image is still hosted outside the platform and could not be safely embedded in the PDF.")
+          ? new Error("The PDF page contains a resource the browser will not allow to be exported.", { cause: reason })
           : reason);
       }
     });
