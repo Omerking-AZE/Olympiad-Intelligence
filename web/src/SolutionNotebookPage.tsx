@@ -406,7 +406,7 @@ export default function SolutionNotebookPage() {
       </header>
       <div className="oi-notebook-shared-pages">{notebook.pages.map((page) => <article key={page.id}>
         <h2>{page.title}</h2>
-        <NotebookPaper pageTitle={page.title} background={page.background} text={page.content.text} latexHtml={page.content.latex ? katex.renderToString(page.content.latex, { throwOnError: false, strict: "ignore", trust: false }) : ""} strokes={page.content.strokes} readOnly printSelected />
+        <NotebookPaper pageTitle={page.title} background={page.background} text={page.content.text} latexHtml={page.content.latex ? katex.renderToString(page.content.latex, { throwOnError: false, strict: "ignore", trust: false }) : ""} strokes={page.content.strokes} printSelected />
       </article>)}</div>
     </section>;
   }
@@ -487,7 +487,7 @@ export default function SolutionNotebookPage() {
     </div>
     <div className="oi-notebook-print-root" aria-hidden="true" data-print-selection={printSelection?.join(",") || "all"}>
       {notebook.pages.filter((page) => !printSelection || printSelection.includes(page.id)).map((page) => <div className="oi-notebook-print-page" key={page.id}>
-        <NotebookPaper pageTitle={page.title} background={page.background} text={page.content.text} latexHtml={page.content.latex ? katex.renderToString(page.content.latex, { throwOnError: false, strict: "ignore", trust: false }) : ""} strokes={page.content.strokes} readOnly printSelected/>
+        <NotebookPaper pageTitle={page.title} background={page.background} text={page.content.text} latexHtml={page.content.latex ? katex.renderToString(page.content.latex, { throwOnError: false, strict: "ignore", trust: false }) : ""} strokes={page.content.strokes} printSelected/>
       </div>)}
     </div>
   </section>;
