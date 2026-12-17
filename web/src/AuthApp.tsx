@@ -2435,6 +2435,8 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       : "home";
   });
   const [error,setError]=useState("");
+  const [accountMenuOpen,setAccountMenuOpen]=useState(false);
+  const accountMenuRef=useRef<HTMLDivElement|null>(null);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -2448,6 +2450,24 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       window.history.pushState({ ...state, oiTab: tab }, "", nextUrl);
     }
   }, [tab]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     const validTabs: Tab[] = ["home", "overview", "training", "roadmap", "practice", "sets", "community", "notebooks", "moderation", "profile", "card", "settings"];
@@ -2488,13 +2508,13 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
         <button className={tab==="training"?"active":""} onClick={()=>setTab("training")} type="button">{t("Training")}</button>
       </nav>
       <div className="oi-platform-user">
-        <div className="oi-account-menu">
-          <button type="button" className="oi-user-avatar-button" onClick={()=>setTab("profile")} aria-label={t("Open account menu")} aria-haspopup="menu">
+        <div className={`oi-account-menu${accountMenuOpen ? " is-open" : ""}`} ref={accountMenuRef}>
+          <button type="button" className="oi-user-avatar-button" onClick={()=>setAccountMenuOpen(open=>!open)} aria-label={t("Open account menu")} aria-haspopup="menu" aria-expanded={accountMenuOpen}>
             <img src={profile?.avatar_data || "/default-avatar.svg"} alt="" />
           </button>
           <div className="oi-account-dropdown" role="menu" aria-label={t("Account menu")}>
-            <button type="button" role="menuitem" onClick={()=>setTab("profile")}>{t("Account")}</button>
-            <button type="button" role="menuitem" onClick={()=>setTab("settings")}>{t("Settings")}</button>
+            <button type="button" role="menuitem" onClick={()=>{setAccountMenuOpen(false);setTab("profile");}}>{t("Account")}</button>
+            <button type="button" role="menuitem" onClick={()=>{setAccountMenuOpen(false);setTab("settings");}}>{t("Settings")}</button>
           </div>
         </div>
         <div><strong>{user.display_name}</strong><small>{t("PERSONAL PROFILE")}</small></div>
