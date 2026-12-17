@@ -32,6 +32,7 @@ from overview_api import handle_overview_get
 from training_roadmap_api import handle_training_roadmap_get, handle_training_roadmap_post
 from moderation_api import handle_moderation_get, handle_moderation_post
 from mathnet_image_fallback import restore_mathnet_image
+from pdf_export import PdfExportError, build_pdf_document
 
 HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
@@ -44,6 +45,7 @@ MAX_PROFILE_AVATAR_BYTES = 256 * 1024
 MAX_EXTERNAL_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_WEEKLY_BODY_BYTES = 5 * 1024 * 1024
 MAX_NOTEBOOK_BODY_BYTES = 640 * 1024
+MAX_PDF_EXPORT_BODY_BYTES = 24 * 1024 * 1024
 SECRET = ensure_session_secret()
 ALLOWED_ORIGINS = {
     item.strip().rstrip("/")
@@ -2692,10 +2694,32 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path in {"/api/weekly-challenge/submit", "/api/mock-contests/save-answer"} else MAX_NOTEBOOK_BODY_BYTES if path.startswith(("/api/notebooks", "/api/shared-notebooks/")) else MAX_BODY_BYTES
+            body_limit = MAX_PDF_EXPORT_BODY_BYTES if path == "/api/pdf/export" else MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path in {"/api/weekly-challenge/submit", "/api/mock-contests/save-answer"} else MAX_NOTEBOOK_BODY_BYTES if path.startswith(("/api/notebooks", "/api/shared-notebooks/")) else MAX_BODY_BYTES
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        if path == "/api/pdf/export":
+            if self.require_user() is None:
+                return
+            try:
+                pdf_bytes, filename = build_pdf_document(payload)
+            except PdfExportError as error:
+                self.send_json(400, {"ok": False, "error": str(error)})
+                return
+            except Exception:
+                self.send_json(500, {"ok": False, "error": "The PDF could not be generated. Please try again."})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(pdf_bytes)))
+            self.send_header("Cache-Control", "private, no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "same-origin")
+            self.end_headers()
+            self.wfile.write(pdf_bytes)
             return
 
         # Keep write-only feature handlers inside do_POST. Calling these from
