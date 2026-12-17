@@ -2381,7 +2381,8 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       : "home";
   });
   const [error,setError]=useState("");
-remove dropdown effect  useEffect(() => {
+
+  useEffect(() => {
     const url = new URL(window.location.href);
     if (tab === "home") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
