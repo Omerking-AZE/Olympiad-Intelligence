@@ -9,7 +9,6 @@ import io
 import json
 import re
 import threading
-from functools import lru_cache
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
@@ -28,7 +27,6 @@ _IMAGE_NAME = re.compile(r"^([A-Za-z0-9]{4})_([1-9]|1[0-5])\.png$")
 _LOCK = threading.RLock()
 
 
-@lru_cache(maxsize=512)
 def _dataset_image_sources(dataset_id: str) -> tuple[str, ...]:
     """Resolve the ordered images array for one stable four-character row id."""
     query = urlencode({

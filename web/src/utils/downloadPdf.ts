@@ -19,7 +19,7 @@ function computedClone(source: HTMLElement, target: HTMLElement) {
 }
 async function waitForImages(root: HTMLElement) {
   await Promise.all(Array.from(root.querySelectorAll("img")).map(async (image) => {
-    if (image.complete && image.naturalWidth > 0) return;
+    if (image.complete) return;
     await new Promise<void>((resolve) => { image.addEventListener("load", () => resolve(), { once: true }); image.addEventListener("error", () => resolve(), { once: true }); });
   }));
 }
