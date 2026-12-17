@@ -5,6 +5,7 @@ import json
 import math
 import re
 import sqlite3
+import unicodedata
 from urllib.parse import parse_qs
 from datetime import date, datetime, timedelta, timezone
 
@@ -69,17 +70,23 @@ def _normalize_title(value, field="Roadmap title"):
     return normalized
 
 
+def _fold_competition_text(value):
+    normalized = " ".join(str(value or "").split()).casefold().replace("ı", "i")
+    decomposed = unicodedata.normalize("NFKD", normalized)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
 def _normalize_olympiad(value):
     """Accept only curated competition labels, never arbitrary free text."""
-    normalized = " ".join(str(value or "").split()).casefold()
+    normalized = _fold_competition_text(value)
     for label, aliases in OLYMPIAD_ALIASES.items():
-        if normalized in (label.casefold(), *aliases):
+        if normalized in (_fold_competition_text(label), *(_fold_competition_text(item) for item in aliases)):
             return label
     raise ValueError("Choose an olympiad from the search results.")
 
 
 def _competition_group(value):
-    text = " ".join(str(value or "").split()).casefold()
+    text = _fold_competition_text(value)
     for label, aliases in OLYMPIAD_ALIASES.items():
         if any(alias in text for alias in aliases):
             return label
@@ -87,7 +94,7 @@ def _competition_group(value):
 
 
 def _catalog_olympiads(db, query):
-    needle = " ".join(str(query or "").split()).casefold()
+    needle = _fold_competition_text(query)
     if len(needle) < 2:
         return []
     rows = db.execute(
@@ -105,8 +112,8 @@ def _catalog_olympiads(db, query):
     return [
         label for label in OLYMPIAD_ALIASES
         if label in available and (
-            needle in label.casefold()
-            or any(needle in alias for alias in OLYMPIAD_ALIASES[label])
+            needle in _fold_competition_text(label)
+            or any(needle in _fold_competition_text(alias) for alias in OLYMPIAD_ALIASES[label])
         )
     ][:12]
 

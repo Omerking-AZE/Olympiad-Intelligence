@@ -46,6 +46,14 @@ class TestTrainingRoadmapValidation(unittest.TestCase):
         self.assertEqual(result["exam_date"], exam)
         self.assertIsNone(result["timeframe_weeks"])
 
+    def test_olympiad_target_is_curated_and_unicode_search_labels_are_normalized(self):
+        payload = self.valid_payload()
+        payload["target_olympiad"] = "İZHO"
+        self.assertEqual(validate_roadmap_fields(payload)["target_olympiad"], "IZhO")
+        payload["target_olympiad"] = "A competition I typed myself"
+        with self.assertRaises(ValueError):
+            validate_roadmap_fields(payload)
+
     def test_invalid_dates_hours_and_timeframes_are_rejected(self):
         bad_payloads = []
         for hours in (0, -1, 40.1, float("nan"), float("inf"), "many"):

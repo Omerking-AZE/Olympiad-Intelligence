@@ -1257,13 +1257,15 @@ function CustomProblemSetsPage() {
   }
 
   async function downloadSetPdf() {
-    if (!detail || pdfBusy || !pdfRootRef.current) return;
+    const currentDetail = detail;
+    const root = pdfRootRef.current;
+    if (!currentDetail || pdfBusy || !root) return;
     setPdfBusy(true);
     setError("");
     try {
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const pages = Array.from(pdfRootRef.current.querySelectorAll<HTMLElement>(".oi-custom-set-pdf-page"));
-      await downloadElementsAsPdf(pages, detail.set.name || "olympiad-intelligence-problem-set");
+      const pages = Array.from(root.querySelectorAll<HTMLElement>(".oi-custom-set-pdf-page"));
+      await downloadElementsAsPdf(pages, currentDetail.set.name || "olympiad-intelligence-problem-set");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("PDF export failed."));
     } finally { setPdfBusy(false); }
@@ -1380,7 +1382,7 @@ function CustomProblemSetsPage() {
       </article>
       <div className="oi-custom-set-pdf-root" ref={pdfRootRef} aria-hidden="true">
         {detail?.items.map((problem, index) => <article className="oi-custom-set-pdf-page" key={problem.problem_id}>
-          <header><p>OLYMPIAD INTELLIGENCE</p><h1>{detail.set.name}</h1><span>{t("Question")} {index + 1} / {detail.items.length}</span></header>
+          <header><p>OLYMPIAD INTELLIGENCE</p><h1>{detail?.set.name || ""}</h1><span>{t("Question")} {index + 1} / {detail?.items.length || 0}</span></header>
           <h2>{problem.title}</h2>
           <p>{problem.competition || t("Olympiad mathematics")} · {problem.domain || t("Mathematics")} · {t("Difficulty")} {problem.difficulty_score.toFixed(1)}</p>
           <ProblemText text={problem.problem_text}/>

@@ -888,9 +888,9 @@ def fetch_trusted_external_problem_image(raw_url):
             content = response.read(MAX_EXTERNAL_IMAGE_BYTES + 1)
         if not content or len(content) > MAX_EXTERNAL_IMAGE_BYTES:
             return None
-        if content.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if content.startswith(b"\x89PNG\r\n\x1a\n"):
             mime = "image/png"
-        elif content.startswith(b"\\xff\\xd8\\xff"):
+        elif content.startswith(b"\xff\xd8\xff"):
             mime = "image/jpeg"
         elif content.startswith(b"RIFF") and content[8:12] == b"WEBP":
             mime = "image/webp"
