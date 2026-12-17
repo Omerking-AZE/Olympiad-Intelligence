@@ -79,7 +79,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
     <div className="oi-public-site">
       <header className="oi-public-header">
         <a className="oi-public-brand" href="#home" aria-label={t("Olympiad Intelligence home")}>
-          <span className="oi-public-brand-mark">∑</span>
+          <img className="oi-public-brand-mark" src="/favicon-512.png" alt="" aria-hidden="true" />
           <span className="oi-public-brand-copy">
             <strong>OLYMPIAD</strong>
             <small>INTELLIGENCE</small>
@@ -236,6 +236,20 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
           </div>
         </section>
 
+        <section className="oi-public-guides" id="guides" aria-labelledby="oi-guides-title">
+          <div className="oi-public-section-heading">
+            <span className="oi-public-section-kicker">{t("MATH OLYMPIAD LEARNING")}</span>
+            <h2 id="oi-guides-title">{t("Learn with focused guides")}</h2>
+            <p>{t("Original lessons on training, number theory, and combinatorics.")}</p>
+          </div>
+          <div className="oi-public-guides-grid">
+            <a className="oi-public-guide-card" href="/learn/olympiad-practice/"><span className="oi-public-guide-number">01 / TRAINING</span><h3>Olympiad training</h3><p>A structured routine for choosing problems, making attempts, and learning from solutions.</p><strong>Read guide ↗</strong></a>
+            <a className="oi-public-guide-card" href="/learn/number-theory/modular-arithmetic/"><span className="oi-public-guide-number">02 / NUMBER THEORY</span><h3>Modular arithmetic</h3><p>Use remainders and congruences to simplify integer problems.</p><strong>Read guide ↗</strong></a>
+            <a className="oi-public-guide-card" href="/learn/combinatorics/pigeonhole-principle/"><span className="oi-public-guide-number">03 / COMBINATORICS</span><h3>Pigeonhole principle</h3><p>Turn finite categories into a guaranteed pair or repeated pattern.</p><strong>Read guide ↗</strong></a>
+          </div>
+          <a className="oi-public-guides-all" href="/learn/">All learning guides ↗</a>
+        </section>
+
         <LocationShareCard />
 
         <section className="oi-public-legal" id="privacy-policy" aria-labelledby="oi-privacy-title">
@@ -303,7 +317,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
       </main>
 
       <footer className="oi-public-footer">
-        <a className="oi-public-footer-brand" href="#home">∑ &nbsp; OLYMPIAD INTELLIGENCE</a>
+        <a className="oi-public-footer-brand" href="#home"><img className="oi-public-footer-mark" src="/favicon-512.png" alt="" aria-hidden="true" /><span>OLYMPIAD INTELLIGENCE</span></a>
         <span>{t("Mathematical thinking · Practice · Progress")}</span>
         <div className="oi-public-footer-links">
           <a href="#privacy-policy">{t("Privacy")}</a>

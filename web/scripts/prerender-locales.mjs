@@ -55,18 +55,21 @@ function renderLocale(locale) {
   html = html.replace(/<title>[\s\S]*?<\/title>/i, "<title>" + locale.title + "</title>");
   html = html.replace("</head>", "  " + links + "\n</head>");
 
-  const schemaPattern = /<script id="oi-site-jsonld" type="application\\/ld\\+json">([\\s\\S]*?)<\\/script>/i;
-  html = html.replace(schemaPattern, (_match, jsonText) => {
-    const data = JSON.parse(jsonText);
+  const schemaOpenTag = '<script id="oi-site-jsonld" type="application/ld+json">';
+  const schemaStart = html.indexOf(schemaOpenTag);
+  if (schemaStart >= 0) {
+    const contentStart = schemaStart + schemaOpenTag.length;
+    const contentEnd = html.indexOf("</script>", contentStart);
+    if (contentEnd < 0) throw new Error("The JSON-LD script tag is not closed.");
+    const data = JSON.parse(html.slice(contentStart, contentEnd));
     const application = (data["@graph"] || []).find((item) => item["@type"] === "SoftwareApplication");
     if (application) {
       application.description = locale.description;
       application.inLanguage = locale.htmlLang;
       application.url = pageUrl;
     }
-    return '<script id="oi-site-jsonld" type="application/ld+json">\\n      ' +
-      JSON.stringify(data) + '\\n    </script>';
-  });
+    html = html.slice(0, contentStart) + JSON.stringify(data) + html.slice(contentEnd);
+  }
 
   return html;
 }
