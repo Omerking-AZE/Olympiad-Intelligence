@@ -31,6 +31,7 @@ from notebook_api import handle_notebook_get, handle_notebook_post
 from overview_api import handle_overview_get
 from training_roadmap_api import handle_training_roadmap_get, handle_training_roadmap_post
 from moderation_api import handle_moderation_get, handle_moderation_post
+from mathnet_image_fallback import restore_mathnet_image
 
 HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
@@ -1336,16 +1337,6 @@ class PlatformHandler(BaseHTTPRequestHandler):
             })
             return
 
-        if handle_moderation_post(self, path, payload):
-            return
-
-        if handle_notebook_post(self, path, payload):
-            return
-
-        if path == "/api/training-roadmaps":
-            handle_training_roadmap_post(self, payload)
-            return
-
         if path.startswith("/api/community-collections/"):
             parts = path.strip("/").split("/")
             if len(parts) == 3 and parts[2].isdigit():
@@ -1740,10 +1731,19 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 self.send_json(404, {"ok": False, "error": "Image not found"})
                 return
             target = (IMAGE_DIR / name).resolve()
-            if target.parent != IMAGE_DIR.resolve() or not target.is_file():
+            if target.parent != IMAGE_DIR.resolve():
                 self.send_json(404, {"ok": False, "error": "Image not found"})
                 return
-            content = target.read_bytes()
+            try:
+                if target.is_file():
+                    content = target.read_bytes()
+                else:
+                    content = restore_mathnet_image(name, IMAGE_DIR)
+            except OSError:
+                content = None
+            if not content:
+                self.send_json(404, {"ok": False, "error": "Image not found"})
+                return
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(content)))
@@ -2485,6 +2485,17 @@ class PlatformHandler(BaseHTTPRequestHandler):
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
+            return
+
+        # Keep write-only feature handlers inside do_POST. Calling these from
+        # do_GET referenced an undefined payload and turned ordinary API reads
+        # (including /api/profile) into HTTP 500/502 responses.
+        if handle_moderation_post(self, path, payload):
+            return
+        if handle_notebook_post(self, path, payload):
+            return
+        if path == "/api/training-roadmaps":
+            handle_training_roadmap_post(self, payload)
             return
 
         if path.startswith("/api/community-collections/"):

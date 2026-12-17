@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { useLanguage } from "./i18n";
+import { downloadElementsAsPdf } from "./utils/downloadPdf";
 
 type StrokePoint = { x: number; y: number };
 type InkStroke = { points: StrokePoint[]; color: string; width: number };
@@ -74,7 +75,8 @@ export default function SolutionNotebookPage() {
   const [success, setSuccess] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [selectedForPdf, setSelectedForPdf] = useState<number[]>([]);
-  const [printSelection, setPrintSelection] = useState<number[] | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdfRootRef = useRef<HTMLDivElement>(null);
   const [inkMode, setInkMode] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
   const drawingRef = useRef(false);
@@ -158,7 +160,7 @@ export default function SolutionNotebookPage() {
   }, [loadList, sharedNotebookToken, sharedPageToken]);
 
   const savePage = useCallback(async () => {
-    if (!notebook || !selectedPageId || isSharedView || !dirty) return;
+    if (!notebook || !selectedPageId || isSharedView || !dirty) return true;
     setSaving(true);
     try {
       await notebookApi(`/api/notebooks/${notebook.id}/pages/${selectedPageId}/save`, {
@@ -178,8 +180,10 @@ export default function SolutionNotebookPage() {
       ));
       setSuccess(t("Saved"));
       window.setTimeout(() => setSuccess(""), 1800);
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Page could not be saved.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -386,11 +390,23 @@ export default function SolutionNotebookPage() {
     updateDraft((current) => ({ ...current, strokes: [] }));
   }
 
-  function preparePrint(ids: number[] | null) {
-    void savePage().then(() => {
-      setPrintSelection(ids);
-      window.setTimeout(() => window.print(), 80);
-    });
+  async function preparePdf() {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    setError("");
+    try {
+      const saved = await savePage();
+      if (saved === false) return;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const root = pdfRootRef.current;
+      if (!root) throw new Error("Notebook pages are not ready for PDF export.");
+      const pages = Array.from(root.querySelectorAll<HTMLElement>(".oi-notebook-print-page"));
+      await downloadElementsAsPdf(pages, notebook?.title || "solution-notebook");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("PDF export failed."));
+    } finally {
+      setPdfBusy(false);
+    }
   }
 
   if (loading) return <section className="oi-notebook-loading" role="status">{t("Loading notebooks…")}</section>;
@@ -457,7 +473,7 @@ export default function SolutionNotebookPage() {
         <div className="oi-notebook-export-list">
           <span>{t("PDF pages")}</span>
           {notebook.pages.map((page) => <label key={page.id}><input type="checkbox" checked={selectedForPdf.includes(page.id)} onChange={(event) => setSelectedForPdf((current) => event.target.checked ? [...current, page.id] : current.filter((id) => id !== page.id))}/>{page.title}</label>)}
-          <button type="button" onClick={() => preparePrint(selectedForPdf.length ? selectedForPdf : null)}>{t("Export PDF")}</button>
+          <button type="button" onClick={() => void preparePdf()} disabled={pdfBusy || saving}>{pdfBusy ? t("Preparing PDF…") : t("Download PDF")}</button>
           <small>{t("Choose pages above or leave all unchecked to export the full notebook.")}</small>
         </div>
       </aside>
@@ -492,8 +508,8 @@ export default function SolutionNotebookPage() {
         {error && <p className="oi-notebook-error" role="alert">{t(error)}</p>}
       </div>
     </div>
-    <div className="oi-notebook-print-root" aria-hidden="true" data-print-selection={printSelection?.join(",") || "all"}>
-      {notebook.pages.filter((page) => !printSelection || printSelection.includes(page.id)).map((page) => <div className="oi-notebook-print-page" key={page.id}>
+    <div className="oi-notebook-print-root" ref={pdfRootRef} aria-hidden="true">
+      {notebook.pages.filter((page) => selectedForPdf.length === 0 || selectedForPdf.includes(page.id)).map((page) => <div className="oi-notebook-print-page" key={page.id}>
         <NotebookPaper pageTitle={page.title} background={page.background} text={page.content.text} latexHtml={page.content.latex ? katex.renderToString(page.content.latex, { throwOnError: false, strict: "ignore", trust: false }) : ""} strokes={page.content.strokes} printSelected/>
       </div>)}
     </div>

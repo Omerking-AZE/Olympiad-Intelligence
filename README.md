@@ -13,7 +13,7 @@ Olympiad Intelligence combines a mathematical problem bank, private student work
 [![Python CI](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/python-ci.yml/badge.svg?branch=main)](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/python-ci.yml)
 [![Web CI](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/web-ci.yml/badge.svg?branch=main)](https://github.com/Omerking-AZE/Olympiad-Intelligence/actions/workflows/web-ci.yml)
 
-> **Project status — 30 November 2026:** The public website and the main account-based practice workflow are live. Research models, localization coverage, and some account-management features are still evolving. Difficulty estimates and skill ratings are experimental learning indicators, not official olympiad results.
+> **Project status — 17 December 2026:** The public website and the main account-based practice workflow are live. Research models, localization coverage, and some account-management features are still evolving. Difficulty estimates and skill ratings are experimental learning indicators, not official olympiad results.
 
 ---
 
@@ -46,13 +46,18 @@ The following features are present in the current application.
 | Localization | English, Spanish, Turkish, Azerbaijani, Chinese, Russian, French, and German; locale-prefixed URLs and saved language preference |
 | Authentication | Email/password sign-up and sign-in, email verification, resend verification, forgot-password and password-reset flows |
 | Account security | One-use verification/reset links, 10-minute link expiry, salted PBKDF2-HMAC-SHA-256 password hashes, and signed HTTP-only sessions |
-| Private workspace | Account-specific overview, skill matrix, recorded practice history, and player card |
-| Problem bank | Search and filters, problem details, source-language labels, translation status, and extracted-answer display when available |
-| Practice tracking | Mark a problem as solved or attempted; the same problem cannot be recorded repeatedly for the same account |
-| Skill ratings | Personal ratings across eight mathematical skill areas, updated from recorded practice and problem difficulty |
-| Recommendations | Personalized problem ordering using skill priority and difficulty fit; the current recommender is rule-based |
-| Player card | Downloadable PNG card generated from the signed-in student's profile |
-| Problem feedback API | Backend endpoint for problem metadata reports; the current workspace still needs a user-facing report form |
+| Private workspace | Advanced Overview, eight skill areas, activity history, personal records, and deterministic practice recommendations |
+| Problem bank | Search and filters, full statements, MathNet figures, source-language labels, translation status, and answer display when available |
+| Daily Problem | UTC-reset daily olympiad practice, participation tracking, and streaks |
+| Weekly Challenge | Weekly problem, private solution submission, optional verified leaderboard, and reviewer workflow |
+| Mock Contests | One-day and two-day contests, saved answers, question papers, answer sheets, and direct PDF downloads |
+| Training Roadmaps | Multiple personal roadmaps with exam dates, weekly targets, milestones, and problem recommendations |
+| Solution Notebook | Private multi-page notebooks with LaTeX, vector ink, four backgrounds, optional share links, independent copies, and direct PDF downloads |
+| Custom Problem Sets | Private collections of selected olympiad problems |
+| Community Collections | Optional public collections, copying, reporting, moderator review, appeals, and audit history |
+| Profile and player card | Editable profile photo with a default silhouette, privacy preferences, and downloadable PNG player card |
+| PDF export | Browser-generated PDF downloads for notebook pages and mock-contest papers; no print dialog is opened |
+| Operations | Vercel frontend, Render API, Turso database, on-demand MathNet image recovery/cache, and Gmail delivery relay |
 | Operations | Vercel-hosted frontend, Render API, Turso database support, and Gmail delivery through a Google Apps Script HTTPS relay |
 
 ### The eight skill areas
@@ -100,17 +105,17 @@ This section distinguishes what is already implemented from work that remains.
 
 | Priority | Task | Current situation |
 |---|---|---|
-| High | Complete localization review | Core interface supports eight languages, but long-form legal text (Privacy Policy and Terms) is still in English. Review remaining strings and machine translations with fluent readers. |
+| High | Complete localization review | Core interface and navigation support eight languages. Long-form legal text remains in English and should receive a fluent-reader review before broad public use. |
 | High | Self-service account deletion | Users can contact the project owner to request account deletion; an in-app deletion flow and confirmation process still need to be implemented. |
 | Medium | Google sign-in | Backend and frontend code are present, but the Google sign-in UI is intentionally disabled. Enable it only after the Google client and domain/consent configuration are ready. See [production setup](docs/PRODUCTION_SETUP.md#4-add-google-sign-in-free). |
 | Medium | Problem-report UI | The API has a report endpoint, but the current private workspace still needs a user-facing form and a clear review workflow. |
-| Medium | Browser-level testing | CI currently checks Python syntax/tests and the TypeScript build/lint. Add end-to-end tests for registration, verification, login, password recovery, locale routing, and the private workspace. |
+
 | Medium | Difficulty-model evaluation | Improve validation against human difficulty assessments, analyze prediction errors, and document model limitations. Current estimates remain experimental. |
 | Medium | Recommendation evaluation | The current ranking is rule-based. Compare it with alternative ranking methods and evaluate whether recommendations are useful to students. |
 | Medium | Data quality and translation review | Continue checking competition metadata, problem matching, source attribution, original statements, figures, and machine-generated translations. |
 | Before broad public launch | Legal and policy review | Review the Privacy Policy and Terms for the countries in which the service will be offered, especially because the intended audience includes students and may include minors. |
 | Before open-source release | Choose a repository license | No root-level LICENSE file is currently present. Select a license only after reviewing the project's own code and third-party dataset/content rights. |
-| Operational | Always-on API hosting | The API may sleep on a free hosting tier. The first request after an idle period can therefore be delayed; decide whether always-on hosting is needed as usage grows. |
+| Operational | Image cache durability | MathNet images are retrieved on demand and cached on the API host. The cache is temporary on the current free host; the source dataset remains authoritative. |
 
 Google sign-in is deliberately off for now. With the free shared `vercel.app` address, Google's Testing mode is suitable for a small test group but is not the same as a fully verified public sign-in rollout. The production guide documents the current limitation and activation steps.
 

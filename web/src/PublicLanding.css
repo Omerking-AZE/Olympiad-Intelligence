@@ -376,9 +376,9 @@
 .oi-language-flag svg{display:block;width:100%;height:100%}
 
 /* PR57 logo and learning-guide cards */
-.oi-public-brand-mark{display:block;width:48px;height:48px;flex:none;object-fit:cover;border-radius:14px;background:#050d28;box-shadow:0 9px 28px rgba(31,104,191,.22)}
+.oi-public-brand-mark{display:block;width:48px;height:48px;flex:none;object-fit:contain;transform:none;border-radius:14px;background:#050d28;box-shadow:0 9px 28px rgba(31,104,191,.22)}
 .oi-public-footer-brand{display:inline-flex;align-items:center;gap:9px;color:#c6cfe0!important;font-size:9px;font-weight:750;letter-spacing:.1em}
-.oi-public-footer-mark{width:27px;height:27px;object-fit:cover;border-radius:8px;background:#050d28}
+.oi-public-footer-mark{width:27px;height:27px;object-fit:contain;transform:none;border-radius:8px;background:#050d28}
 .oi-public-guides{width:min(1120px,calc(100% - 64px));margin:0 auto;padding:78px 0 88px;border-top:1px solid var(--oi-public-line)}
 .oi-public-guides .oi-public-section-heading{max-width:680px;margin:0 0 28px}
 .oi-public-guides .oi-public-section-heading h2{margin:14px 0 12px;font-size:clamp(32px,4vw,46px);line-height:1.08;letter-spacing:-.055em}
@@ -393,3 +393,5 @@
 .oi-public-guides-all{display:inline-flex;margin-top:22px;color:#9edfe2;font-size:11px;font-weight:750}
 @media(max-width:800px){.oi-public-guides{width:calc(100% - 40px);padding:60px 0}.oi-public-guides-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.oi-public-guides{width:calc(100% - 34px)}.oi-public-guides-grid{grid-template-columns:1fr}.oi-public-guide-card{min-height:0}}
+
+.oi-public-card-brand{display:inline-flex;align-items:center;gap:7px}.oi-public-card-logo{width:20px;height:20px;object-fit:contain;transform:none;border-radius:5px}
