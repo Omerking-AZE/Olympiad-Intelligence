@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
+import unicodedata
+from urllib.parse import parse_qs
 from datetime import date, datetime, timedelta, timezone
 
 from platform_store import SKILL_KEYS, connect
@@ -22,6 +25,22 @@ SKILL_LABELS = {
 DEFAULT_TOPIC_ORDER = ("algebra", "geometry", "number_theory", "discrete_mathematics")
 MIN_BASELINE_ATTEMPTS = 6
 MAX_ROADMAP_WEEKS = 52
+
+OLYMPIAD_ALIASES = {
+    "IMO": ("imo", "international mathematical olympiad"),
+    "JBMO": ("jbmo", "junior balkan mathematical olympiad"),
+    "BMO": ("bmo", "balkan mathematical olympiad", "balkan mo"),
+    "APMO": ("apmo", "asia pacific mathematical olympiad"),
+    "EGMO": ("egmo", "european girls mathematical olympiad"),
+    "IZhO": ("izho", "international zhautykov olympiad", "zhoutykov olympiad"),
+    "USAMO": ("usamo", "usa mathematical olympiad"),
+    "USAJMO": ("usajmo", "usa junior mathematical olympiad"),
+    "RMM": ("rmm", "romanian master of mathematics"),
+    "HMMT": ("hmmt", "harvard-mit mathematics tournament"),
+    "AMC 10": ("amc 10", "american mathematics competitions 10"),
+    "AMC 12": ("amc 12", "american mathematics competitions 12"),
+}
+
 
 
 def _now():
@@ -51,6 +70,65 @@ def _normalize_title(value, field="Roadmap title"):
     return normalized
 
 
+def _fold_competition_text(value):
+    normalized = " ".join(str(value or "").split()).casefold().replace("ı", "i")
+    decomposed = unicodedata.normalize("NFKD", normalized)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _normalize_olympiad(value):
+    """Accept only curated competition labels, never arbitrary free text."""
+    normalized = _fold_competition_text(value)
+    for label, aliases in OLYMPIAD_ALIASES.items():
+        if normalized in (_fold_competition_text(label), *(_fold_competition_text(item) for item in aliases)):
+            return label
+    raise ValueError("Choose an olympiad from the search results.")
+
+
+def _competition_group(value):
+    text = _fold_competition_text(value)
+    for label, aliases in OLYMPIAD_ALIASES.items():
+        if any(alias in text for alias in aliases):
+            return label
+    return None
+
+
+def _catalog_olympiads(db, query):
+    needle = _fold_competition_text(query)
+    if len(needle) < 2:
+        return []
+    rows = db.execute(
+        """SELECT competition, title, source_booklet, booklet_source
+           FROM problems WHERE competition IS NOT NULL LIMIT 10000"""
+    ).fetchall()
+    available = set()
+    for row in rows:
+        combined = " ".join(str(row[key] or "") for key in (
+            "competition", "title", "source_booklet", "booklet_source"
+        ))
+        label = _competition_group(combined)
+        if label:
+            available.add(label)
+    return [
+        label for label in OLYMPIAD_ALIASES
+        if label in available and (
+            needle in _fold_competition_text(label)
+            or any(needle in _fold_competition_text(alias) for alias in OLYMPIAD_ALIASES[label])
+        )
+    ][:12]
+
+
+def _competition_clause(target_olympiad):
+    label = _normalize_olympiad(target_olympiad)
+    aliases = OLYMPIAD_ALIASES[label]
+    combined = (
+        "lower(COALESCE(competition,'') || ' ' || COALESCE(title,'') || ' ' || "
+        "COALESCE(source_booklet,'') || ' ' || COALESCE(booklet_source,''))"
+    )
+    conditions = [combined + " LIKE ?" for _ in aliases]
+    return "(" + " OR ".join(conditions) + ")", ["%" + alias + "%" for alias in aliases]
+
+
 def validate_roadmap_fields(payload, creating=True):
     """Validate title, target, exam timeframe, and weekly availability."""
     title_value = payload.get("title", "")
@@ -58,9 +136,7 @@ def validate_roadmap_fields(payload, creating=True):
     target = payload.get("target_olympiad", "")
     if not isinstance(target, str):
         raise ValueError("Choose a target olympiad.")
-    target = " ".join(target.split())
-    if not 2 <= len(target) <= 100 or any(ord(char) < 32 for char in target):
-        raise ValueError("Target olympiad must be between 2 and 100 characters.")
+    target = _normalize_olympiad(target)
 
     exam_raw = payload.get("exam_date")
     timeframe_raw = payload.get("timeframe_weeks")
@@ -166,33 +242,36 @@ def _skill_problem_filter(skill_key):
     return filters.get(skill_key, ("1=0", []))
 
 
-def _problem_pool(db, user_id, skill_key, target_rating, excluded_ids=()):
+def _problem_pool(db, user_id, skill_key, target_rating, excluded_ids=(), target_olympiad=None):
     where, values = _skill_problem_filter(skill_key)
     target = max(0.0, min(100.0, float(target_rating)))
     excluded = set(str(value) for value in excluded_ids)
+    contest_sql, contest_values = _competition_clause(target_olympiad) if target_olympiad else ("1=1", [])
     rows = db.execute(
         """
         SELECT problem_id, title, competition, domain, difficulty_score
         FROM problems
         WHERE """ + where + """
+        AND """ + contest_sql + """
         AND NOT EXISTS (
             SELECT 1 FROM attempts a
             WHERE a.user_id=? AND a.problem_id=problems.problem_id
         )
         ORDER BY ABS(difficulty_score-?), problem_id
-        LIMIT 24
+        LIMIT 80
         """,
-        [*values, user_id, target],
+        [*values, *contest_values, user_id, target],
     ).fetchall()
     if not rows:
         rows = db.execute(
             """
             SELECT problem_id, title, competition, domain, difficulty_score
             FROM problems WHERE """ + where + """
+            AND """ + contest_sql + """
             ORDER BY ABS(difficulty_score-?), problem_id
-            LIMIT 24
+            LIMIT 80
             """,
-            [*values, target],
+            [*values, *contest_values, target],
         ).fetchall()
     return [
         {
@@ -230,13 +309,13 @@ def _roadmap_week_count(roadmap):
     return max(2, min(MAX_ROADMAP_WEEKS, int(roadmap["timeframe_weeks"] or 8)))
 
 
-def _milestone_problem_selection(db, user_id, topics, snapshot, used_ids=()):
+def _milestone_problem_selection(db, user_id, topics, snapshot, base_difficulty, target_olympiad, used_ids=()):
     chosen = []
     for topic in topics:
         skill = topic["skill_key"]
         rating_info = snapshot["ratings"].get(skill, {"rating": 55, "attempts": 0})
-        rating = rating_info["rating"] + float(topic.get("difficulty_offset", 0))
-        pool = _problem_pool(db, user_id, skill, rating, [*used_ids, *chosen])
+        rating = max(35.0, min(90.0, float(base_difficulty) + (float(rating_info["rating"]) - 55.0) * 0.15 + float(topic.get("difficulty_offset", 0))))
+        pool = _problem_pool(db, user_id, skill, rating, [*used_ids, *chosen], target_olympiad)
         if pool:
             chosen.append(pool[0]["problem_id"])
         if len(chosen) >= 4:
@@ -283,8 +362,9 @@ def _generate_milestones(db, user_id, roadmap_id, weekly_hours, start_date=None)
                 second = (first + 1) % len(topics)
                 if second != first:
                     focus.append(topics[second])
+        difficulty_progress = 40.0 if week_count <= 1 else 40.0 + 42.0 * (week - 1) / (week_count - 1)
         problem_ids = _milestone_problem_selection(
-            db, user_id, focus, snapshot, used_ids
+            db, user_id, focus, snapshot, difficulty_progress, roadmap["target_olympiad"], used_ids
         )
         used_ids.extend(problem_ids)
         title = "Week " + str(week) + " · " + (
@@ -725,6 +805,13 @@ def resolve_suggestion(db, user_id, roadmap_id, suggestion_id, decision):
 def handle_training_roadmap_get(handler, query_string=""):
     user_id = handler.require_user()
     if user_id is None:
+        return
+    query = parse_qs(query_string or "")
+    if "competitions" in query:
+        search = str((query.get("q") or [""])[0])[:80]
+        with connect() as db:
+            competitions = _catalog_olympiads(db, search)
+        handler.send_json(200, {"ok": True, "competitions": competitions})
         return
     with connect() as db:
         payload = {"ok": True, "roadmaps": list_roadmaps(db, user_id)}

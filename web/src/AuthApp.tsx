@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ChangeEvent } from "react";
+import { createPortal } from "react-dom";
+import { downloadElementsAsPdf } from "./utils/downloadPdf";
 import "./AuthApp.css";
 import { LanguageSwitcher, useLanguage } from "./i18n";
 import ProblemText from "./components/ProblemText";
@@ -622,6 +624,34 @@ function countdownFor(deadline: string) {
   return [hours, minutes, secs].map((value) => String(value).padStart(2, "0")).join(":");
 }
 
+function ProblemPreviewModal({ title, meta, problemText, images, onClose }: {
+  title: string; meta: string; problemText: string; images: string[]; onClose: () => void;
+}) {
+  const { t } = useLanguage();
+  useEffect(() => {
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => { document.body.style.overflow = oldOverflow; window.removeEventListener("keydown", onKeyDown); };
+  }, [onClose]);
+  return createPortal(
+    <div className="oi-problem-preview-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <section className="oi-problem-preview-dialog" role="dialog" aria-modal="true" aria-label={t("Problem preview")}>
+        <header><div><span className="oi-eyebrow">{t("PROBLEM PREVIEW")}</span><h2>{title}</h2><small>{meta}</small></div>
+          <button type="button" onClick={onClose} aria-label={t("Close preview")}>×</button>
+        </header>
+        <div className="oi-problem-preview-content"><ProblemText text={problemText}/>
+          {images.map((image, index) => <img key={image + index} src={image} alt={t("Problem illustration")} loading="eager" decoding="async"/>)}
+        </div>
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
 function MockContestCard() {
   const { t } = useLanguage();
   const [contests, setContests] = useState<MockContestSummary[]>([]);
@@ -923,11 +953,10 @@ function MockContestCard() {
             )}
             {previewProblemId && (() => {
               const preview = problemOptions.find((item) => item.problem_id === previewProblemId) || selectedProblems.find((item) => item.problem_id === previewProblemId);
-              return preview ? <article className="oi-mock-picker-problem-preview">
-                <div><strong>{preview.title}</strong><button type="button" onClick={() => setPreviewProblemId(null)}>{t("Close preview")}</button></div>
-                <ProblemText text={preview.problem_text}/>
-                {preview.images.map((image,index)=><img key={image+index} src={image} alt={t("Problem illustration")} loading="eager" decoding="async"/>)}
-              </article> : null;
+              return preview ? <ProblemPreviewModal title={preview.title}
+                meta={preview.problem_id + " · " + (preview.competition || t("Olympiad mathematics"))}
+                problemText={preview.problem_text} images={preview.images}
+                onClose={() => setPreviewProblemId(null)}/> : null;
             })()}
             <p className="oi-mock-picker-hint">{t("One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).")}</p>
           </section>
@@ -1014,6 +1043,8 @@ function CustomProblemSetsPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<ProblemSetDetail | null>(null);
   const [viewingProblemId, setViewingProblemId] = useState<string | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdfRootRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1225,6 +1256,21 @@ function CustomProblemSetsPage() {
     }
   }
 
+  async function downloadSetPdf() {
+    const currentDetail = detail;
+    const root = pdfRootRef.current;
+    if (!currentDetail || pdfBusy || !root) return;
+    setPdfBusy(true);
+    setError("");
+    try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const pages = Array.from(root.querySelectorAll<HTMLElement>(".oi-custom-set-pdf-page"));
+      await downloadElementsAsPdf(pages, currentDetail.set.name || "olympiad-intelligence-problem-set");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("PDF export failed."));
+    } finally { setPdfBusy(false); }
+  }
+
   return (
     <section className="oi-custom-sets-page">
       <div className="oi-section-heading">
@@ -1308,7 +1354,7 @@ function CustomProblemSetsPage() {
                 </div>
 
                 <div className="oi-custom-set-items">
-                  <div className="oi-custom-set-items-heading"><h4>{t("Problems in this set")}</h4><span>{detail.items.length} / 250</span></div>
+                  <div className="oi-custom-set-items-heading"><h4>{t("Problems in this set")}</h4><div><span>{detail.items.length} / 250</span><button type="button" className="oi-secondary-cta" disabled={!detail.items.length || pdfBusy} onClick={() => void downloadSetPdf()}>{pdfBusy ? t("Preparing PDF…") : t("Download PDF")}</button></div></div>
                   {detail.items.length === 0 ? <p className="oi-custom-state">{t("This set is empty. Search the Problem Bank above and add problems.")}</p> :
                     detail.items.map((item, index) => <div className="oi-custom-set-item" key={item.problem_id}>
                       <span className="oi-custom-set-item-index">{String(index + 1).padStart(2, "0")}</span>
@@ -1321,11 +1367,10 @@ function CustomProblemSetsPage() {
                   }
                   {viewingProblemId && (() => {
                     const problem = detail.items.find((item) => item.problem_id === viewingProblemId);
-                    return problem ? <article className="oi-custom-set-preview">
-                      <div className="oi-custom-set-preview-heading"><div><span className="oi-eyebrow">{t("PROBLEM PREVIEW")}</span><h4>{problem.title}</h4><small>{problem.problem_id} · {problem.competition || t("Olympiad mathematics")}</small></div><button type="button" onClick={() => setViewingProblemId(null)}>{t("Close preview")}</button></div>
-                      <ProblemText text={problem.problem_text}/>
-                      {problem.images.map((image,index)=><img key={image+index} src={image} alt={t("Problem illustration")} loading="lazy" decoding="async"/>)}
-                    </article> : null;
+                    return problem ? <ProblemPreviewModal title={problem.title}
+                      meta={problem.problem_id + " · " + (problem.competition || t("Olympiad mathematics"))}
+                      problemText={problem.problem_text} images={problem.images}
+                      onClose={() => setViewingProblemId(null)}/> : null;
                   })()}
                 </div>
               </>
@@ -1335,6 +1380,15 @@ function CustomProblemSetsPage() {
         {error && <p className="oi-daily-error" role="alert">{error}</p>}
         {success && <p className="oi-custom-success" role="status">{success}</p>}
       </article>
+      <div className="oi-custom-set-pdf-root" ref={pdfRootRef} aria-hidden="true">
+        {detail?.items.map((problem, index) => <article className="oi-custom-set-pdf-page" key={problem.problem_id}>
+          <header><p>OLYMPIAD INTELLIGENCE</p><h1>{detail?.set.name || ""}</h1><span>{t("Question")} {index + 1} / {detail?.items.length || 0}</span></header>
+          <h2>{problem.title}</h2>
+          <p>{problem.competition || t("Olympiad mathematics")} · {problem.domain || t("Mathematics")} · {t("Difficulty")} {problem.difficulty_score.toFixed(1)}</p>
+          <ProblemText text={problem.problem_text}/>
+          {problem.images.map((image, imageIndex) => <img key={image + imageIndex} src={image} alt={t("Problem illustration")} loading="eager" decoding="async"/>)}
+        </article>)}
+      </div>
     </section>
   );
 }
@@ -2386,8 +2440,24 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
     const url = new URL(window.location.href);
     if (tab === "home") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
-    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    const nextUrl = url.pathname + url.search + url.hash;
+    const state = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
+    if (state.oiTab === tab || typeof state.oiTab !== "string") {
+      window.history.replaceState({ ...state, oiTab: tab }, "", nextUrl);
+    } else {
+      window.history.pushState({ ...state, oiTab: tab }, "", nextUrl);
+    }
   }, [tab]);
+
+  useEffect(() => {
+    const validTabs: Tab[] = ["home", "overview", "training", "roadmap", "practice", "sets", "community", "notebooks", "moderation", "profile", "card", "settings"];
+    const onPopState = () => {
+      const requested = new URLSearchParams(window.location.search).get("tab") || "home";
+      setTab(validTabs.includes(requested as Tab) ? requested as Tab : "home");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const refreshProfile=useCallback(async()=>{const result=await api<StudentIntelligence>("/api/profile");setProfile(result);return result;},[]);
   useEffect(() => {

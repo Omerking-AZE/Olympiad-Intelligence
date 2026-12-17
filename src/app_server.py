@@ -41,6 +41,7 @@ ACCOUNT_LINK_TOKEN_SECONDS = 10 * 60
 MAX_BODY_BYTES = 64 * 1024
 MAX_PROFILE_BODY_BYTES = 512 * 1024
 MAX_PROFILE_AVATAR_BYTES = 256 * 1024
+MAX_EXTERNAL_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_WEEKLY_BODY_BYTES = 5 * 1024 * 1024
 MAX_NOTEBOOK_BODY_BYTES = 640 * 1024
 SECRET = ensure_session_secret()
@@ -863,6 +864,44 @@ def image_urls_from_json(value):
         if re.fullmatch(r"[A-Za-z0-9_-]{1,90}\.png", name):
             result.append("/api/images/" + quote(name))
     return result
+
+
+def fetch_trusted_external_problem_image(raw_url):
+    """Fetch a trusted MathNet/Hugging Face image for same-origin PDF export."""
+    try:
+        parsed = urlparse(str(raw_url or ""))
+        host = (parsed.hostname or "").lower()
+        def allowed_host(value):
+            return (
+                value == "huggingface.co" or value.endswith(".huggingface.co")
+                or value == "hf.co" or value.endswith(".hf.co")
+            )
+        if parsed.scheme != "https" or not allowed_host(host) or parsed.username or parsed.password or parsed.port or len(str(raw_url)) > 4096:
+            return None
+        request = Request(str(raw_url), headers={
+            "Accept": "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5",
+            "User-Agent": "OlympiadIntelligence/1.0",
+        })
+        with urlopen(request, timeout=15) as response:
+            final = urlparse(response.geturl())
+            if final.scheme != "https" or not allowed_host((final.hostname or "").lower()):
+                return None
+            content = response.read(MAX_EXTERNAL_IMAGE_BYTES + 1)
+        if not content or len(content) > MAX_EXTERNAL_IMAGE_BYTES:
+            return None
+        if content.startswith(b"\x89PNG\r\n\x1a\n"):
+            mime = "image/png"
+        elif content.startswith(b"\xff\xd8\xff"):
+            mime = "image/jpeg"
+        elif content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+            mime = "image/webp"
+        elif content.startswith((b"GIF87a", b"GIF89a")):
+            mime = "image/gif"
+        else:
+            return None
+        return content, mime
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError):
+        return None
 
 
 def safe_problem(row, user_id, db, last_result=None):
@@ -1832,6 +1871,31 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/api/images/"):
+            if path == "/api/images/proxy":
+                source_url = str((parse_qs(parsed.query).get("url") or [""])[0])
+                fetched_image = fetch_trusted_external_problem_image(source_url)
+                if not fetched_image:
+                    self.send_json(404, {"ok": False, "error": "Trusted problem image is unavailable."})
+                    return
+                content, content_type = fetched_image
+                etag = '"' + hashlib.sha256(content).hexdigest() + '"'
+                if self.headers.get("If-None-Match") == etag:
+                    self.send_response(304)
+                    self.send_header("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable")
+                    self.send_header("Vercel-CDN-Cache-Control", "public, s-maxage=31536000, stale-while-revalidate=86400")
+                    self.send_header("ETag", etag)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable")
+                self.send_header("Vercel-CDN-Cache-Control", "public, s-maxage=31536000, stale-while-revalidate=86400")
+                self.send_header("ETag", etag)
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(content)
+                return
             name = unquote(path.rsplit("/", 1)[-1])
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,90}\.png", name):
                 self.send_json(404, {"ok": False, "error": "Image not found"})

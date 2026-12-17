@@ -90,7 +90,10 @@ export default function TrainingRoadmap({ onProblemBank }: { onProblemBank: () =
   const [notice, setNotice] = useState("");
 
   const [title, setTitle] = useState("");
-  const [target, setTarget] = useState("International Mathematical Olympiad");
+  const [target, setTarget] = useState("");
+  const [olympiadQuery, setOlympiadQuery] = useState("");
+  const [olympiadOptions, setOlympiadOptions] = useState<string[]>([]);
+  const [olympiadLoading, setOlympiadLoading] = useState(false);
   const [examDate, setExamDate] = useState("");
   const [timeframeWeeks, setTimeframeWeeks] = useState("12");
   const [weeklyHours, setWeeklyHours] = useState("6");
@@ -116,6 +119,25 @@ export default function TrainingRoadmap({ onProblemBank }: { onProblemBank: () =
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    const query = olympiadQuery.trim();
+    if (query.length < 2) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setOlympiadLoading(true);
+      fetch("/api/training-roadmaps?competitions=1&q=" + encodeURIComponent(query), { credentials: "same-origin" })
+        .then(async (response) => {
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(payload.error || "Olympiad search failed.");
+          return payload as { competitions?: string[] };
+        })
+        .then((payload) => { if (active) setOlympiadOptions(payload.competitions || []); })
+        .catch(() => { if (active) setOlympiadOptions([]); })
+        .finally(() => { if (active) setOlympiadLoading(false); });
+    }, 180);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [olympiadQuery]);
 
   useEffect(() => {
     let active = true;
@@ -214,11 +236,28 @@ export default function TrainingRoadmap({ onProblemBank }: { onProblemBank: () =
             <span className="oi-eyebrow">{t("NEW PLAN")}</span><h3>{t("Create a roadmap")}</h3>
             <form onSubmit={(event) => void createRoadmap(event)}>
               <label>{t("Roadmap title")}<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} placeholder={t("e.g. IMO 2027 preparation")} /></label>
-              <label>{t("Target olympiad")}<input value={target} onChange={(event) => setTarget(event.target.value)} maxLength={100} required /></label>
+              <div className="oi-roadmap-olympiad-search">
+                <label htmlFor="oi-roadmap-olympiad">{t("Target olympiad")}</label>
+                <input id="oi-roadmap-olympiad" value={olympiadQuery}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setOlympiadQuery(value);
+                    setTarget("");
+                    if (value.trim().length < 2) { setOlympiadOptions([]); setOlympiadLoading(false); }
+                  }}
+                  autoComplete="off" maxLength={80}
+                  placeholder={t("Search IMO, JBMO, APMO, EGMO…")} />
+                {target && <div className="oi-roadmap-selected-olympiad"><strong>{target}</strong><button type="button" onClick={() => { setTarget(""); setOlympiadQuery(""); setOlympiadOptions([]); setOlympiadLoading(false); }}>{t("Change")}</button></div>}
+                {olympiadLoading && <small>{t("Searching olympiads…")}</small>}
+                {!olympiadLoading && olympiadQuery.trim().length >= 2 && olympiadOptions.length > 0 && <div className="oi-roadmap-olympiad-results">
+                  {olympiadOptions.map((competition) => <button type="button" key={competition} onClick={() => { setTarget(competition); setOlympiadQuery(competition); setOlympiadOptions([]); }}>{competition}</button>)}
+                </div>}
+                {!olympiadLoading && olympiadQuery.trim().length >= 2 && olympiadOptions.length === 0 && !target && <small>{t("No matching olympiad was found in the problem bank.")}</small>}
+              </div>
               <label>{t("Exam date (optional)")}<input type="date" value={examDate} onChange={(event) => setExamDate(event.target.value)} min={new Date().toISOString().slice(0, 10)} /></label>
               {!examDate && <label>{t("Estimated timeframe")}<select value={timeframeWeeks} onChange={(event) => setTimeframeWeeks(event.target.value)}>{[4, 8, 12, 16, 20, 26, 39, 52].map((value) => <option key={value} value={value}>{value} {t("weeks")}</option>)}</select></label>}
               <label>{t("Available study time each week")}<div className="oi-roadmap-hours"><input type="number" min="1" max="40" step="0.5" value={weeklyHours} onChange={(event) => setWeeklyHours(event.target.value)} /><span>{t("hours / week")}</span></div></label>
-              <button type="submit" className="oi-primary-cta compact" disabled={saving}>{saving ? t("Saving…") : t("Create roadmap")}</button>
+              <button type="submit" className="oi-primary-cta compact" disabled={saving || !target}>{saving ? t("Saving…") : t("Create roadmap")}</button>
             </form>
           </div>
         </aside>

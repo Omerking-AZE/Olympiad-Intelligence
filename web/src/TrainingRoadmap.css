@@ -88,3 +88,14 @@
 @media(max-width:1050px){.oi-roadmap-layout{grid-template-columns:250px minmax(0,1fr)}.oi-roadmap-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.oi-roadmap-layout{grid-template-columns:1fr}.oi-roadmap-sidebar{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.oi-roadmap-sidebar-heading,.oi-roadmap-list{grid-column:1/-1}.oi-roadmap-create{grid-column:1/-1}}
 @media(max-width:600px){.oi-roadmap-heading{align-items:flex-start;flex-direction:column}.oi-roadmap-overview-card,.oi-roadmap-panel{padding:13px}.oi-roadmap-summary{gap:6px}.oi-roadmap-summary>div{padding:9px}.oi-roadmap-baseline{flex-direction:column}.oi-roadmap-add-topic{grid-template-columns:1fr 1fr}.oi-roadmap-add-topic button{grid-column:1/-1}.oi-roadmap-suggestions{grid-template-columns:1fr}.oi-roadmap-topic{grid-template-columns:28px minmax(0,1fr) auto}.oi-roadmap-topic-controls{gap:2px}.oi-roadmap-topic-controls button{width:23px;height:23px}.oi-roadmap-problems>div{align-items:flex-start;flex-direction:column;gap:5px}}
+
+/* PR63: searchable olympiad catalogue */
+.oi-roadmap-olympiad-search{position:relative;display:grid;gap:6px}
+.oi-roadmap-olympiad-search>label{display:block;color:var(--oi-muted);font-size:9px;font-weight:700}
+.oi-roadmap-olympiad-search input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--oi-line);border-radius:8px;background:#0b1425;color:var(--oi-text);font:10px Manrope,system-ui,sans-serif;color-scheme:dark}
+.oi-roadmap-selected-olympiad{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid rgba(121,221,222,.24);border-radius:8px;background:rgba(121,221,222,.06);color:#aee7e5;font-size:10px}
+.oi-roadmap-selected-olympiad button{border:0;background:transparent;color:#a9b9d3;font-size:9px;cursor:pointer}
+.oi-roadmap-olympiad-search>small{color:var(--oi-muted);font-size:9px}
+.oi-roadmap-olympiad-results{display:grid;gap:4px;max-height:190px;overflow:auto;padding:5px;border:1px solid var(--oi-line);border-radius:9px;background:#081222;box-shadow:0 14px 28px rgba(0,0,0,.28)}
+.oi-roadmap-olympiad-results button{padding:9px 10px;border:0;border-radius:6px;background:transparent;color:#dce8f8;text-align:left;font-size:10px;cursor:pointer}
+.oi-roadmap-olympiad-results button:hover,.oi-roadmap-olympiad-results button:focus-visible{background:rgba(121,221,222,.1);outline:none}

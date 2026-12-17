@@ -64,20 +64,7 @@ export default function Topbar({
   return (
     <header className="oi-topbar">
       <div className="oi-topbar-brand">
-        <div
-          className="oi-brand-mark"
-          aria-hidden="true"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path
-              d="M12 3.5 14 8l4.7.45-3.55 3.05 1.05 4.65L12 13.7l-4.2 2.45 1.05-4.65L5.3 8.45 10 8l2-4.5Z"
-              fill="currentColor"
-            />
-          </svg>
-        </div>
+        <div className="oi-brand-mark" aria-hidden="true"><img src="/favicon.svg" alt="" /></div>
 
         <div>
           <div className="oi-brand-title">
