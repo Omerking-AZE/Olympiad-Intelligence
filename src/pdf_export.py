@@ -78,7 +78,7 @@ def _hex_color(value: object, fallback: str = "#2563eb") -> colors.Color:
 
 
 def _paragraph_styles() -> dict[str, ParagraphStyle]:
-    base = {"fontName": FONT_NAME, "textColor": colors.HexColor("#182230"), "wordWrap": "CJK"}
+    base = {"fontName": FONT_NAME, "wordWrap": "CJK"}
     return {
         "normal": ParagraphStyle(
             "OINormal", **base, fontSize=9.5, leading=14, spaceAfter=7, alignment=TA_LEFT
