@@ -485,6 +485,72 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_solution_notebook_pages_share
                 ON solution_notebook_pages(visibility, share_token);
 
+            CREATE TABLE IF NOT EXISTS training_roadmaps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                target_olympiad TEXT NOT NULL,
+                exam_date TEXT,
+                timeframe_weeks INTEGER,
+                weekly_hours REAL NOT NULL CHECK (weekly_hours >= 1 AND weekly_hours <= 40),
+                status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'completed')),
+                baseline_status TEXT NOT NULL DEFAULT 'provisional'
+                    CHECK (baseline_status IN ('provisional', 'established')),
+                baseline_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                baseline_attempts INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS training_roadmap_topics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roadmap_id INTEGER NOT NULL REFERENCES training_roadmaps(id) ON DELETE CASCADE,
+                skill_key TEXT NOT NULL,
+                topic_name TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                UNIQUE (roadmap_id, skill_key, topic_name)
+            );
+
+            CREATE TABLE IF NOT EXISTS training_roadmap_milestones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roadmap_id INTEGER NOT NULL REFERENCES training_roadmaps(id) ON DELETE CASCADE,
+                week_number INTEGER NOT NULL,
+                week_start TEXT NOT NULL,
+                title TEXT NOT NULL,
+                focus_topics_json TEXT NOT NULL DEFAULT '[]',
+                problem_ids_json TEXT NOT NULL DEFAULT '[]',
+                target_hours REAL NOT NULL DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'completed')),
+                completed_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (roadmap_id, week_number)
+            );
+
+            CREATE TABLE IF NOT EXISTS training_roadmap_suggestions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roadmap_id INTEGER NOT NULL REFERENCES training_roadmaps(id) ON DELETE CASCADE,
+                suggestion_type TEXT NOT NULL,
+                payload_json TEXT NOT NULL DEFAULT '{}',
+                reason TEXT NOT NULL,
+                evidence TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'accepted', 'rejected')),
+                created_at TEXT NOT NULL,
+                resolved_at TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_training_roadmaps_user_updated
+                ON training_roadmaps(user_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_training_roadmap_topics_order
+                ON training_roadmap_topics(roadmap_id, position, id);
+            CREATE INDEX IF NOT EXISTS idx_training_roadmap_milestones_order
+                ON training_roadmap_milestones(roadmap_id, week_number);
+            CREATE INDEX IF NOT EXISTS idx_training_roadmap_suggestions_pending
+                ON training_roadmap_suggestions(roadmap_id, status, created_at DESC);
+
             CREATE TABLE IF NOT EXISTS admin_audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
