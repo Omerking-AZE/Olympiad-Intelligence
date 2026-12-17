@@ -1,189 +1,230 @@
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  })[character] || character);
+type PdfTextStyle = "normal" | "title" | "heading" | "subheading" | "small" | "center";
+type PdfBlock =
+  | { type: "text"; text: string; style: PdfTextStyle }
+  | { type: "image"; data: string; mime: string }
+  | { type: "writing_space" };
+type PdfStroke = { points: number[][]; color: string; width: number };
+type PdfPage = { blocks: PdfBlock[]; background: string; strokes: PdfStroke[] };
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_BYTES = 16 * 1024 * 1024;
+
+function latexToReadableText(value: string): string {
+  const symbols: Record<string, string> = {
+    "\\cdot": "·", "\\times": "×", "\\div": "÷", "\\leq": "≤", "\\le": "≤",
+    "\\geq": "≥", "\\ge": "≥", "\\neq": "≠", "\\ne": "≠", "\\infty": "∞",
+    "\\pi": "π", "\\alpha": "α", "\\beta": "β", "\\gamma": "γ", "\\theta": "θ",
+    "\\lambda": "λ", "\\mu": "μ", "\\sigma": "σ", "\\sum": "∑", "\\prod": "∏",
+    "\\int": "∫", "\\pm": "±", "\\mp": "∓", "\\approx": "≈", "\\equiv": "≡",
+    "\\in": "∈", "\\notin": "∉", "\\subset": "⊂", "\\subseteq": "⊆",
+    "\\cup": "∪", "\\cap": "∩", "\\emptyset": "∅", "\\ldots": "…", "\\dots": "…",
+    "\\rightarrow": "→", "\\to": "→", "\\leftarrow": "←", "\\Rightarrow": "⇒",
+    "\\forall": "∀", "\\exists": "∃", "\\angle": "∠", "\\triangle": "△",
+    "\\perp": "⊥", "\\parallel": "∥", "\\cdots": "⋯", "\\circ": "°",
+  };
+  let result = value.replace(/\r?\n/g, " ");
+  for (const [latex, symbol] of Object.entries(symbols)) result = result.replaceAll(latex, symbol);
+  result = result
+    .replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "($1)/($2)")
+    .replace(/\\sqrt\s*\{([^{}]*)\}/g, "√($1)")
+    .replace(/\\(?:left|right|displaystyle|textstyle|mathrm|mathbf|mathit|operatorname)\b/g, "")
+    .replace(/\\(?:begin|end)\s*\{[^{}]*\}/g, "")
+    .replace(/\\[a-zA-Z]+/g, "")
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return result || value;
 }
 
-function safePrintClone(source: HTMLElement): HTMLElement {
-  const clone = source.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll("script, iframe, object, embed, base, meta").forEach((node) => node.remove());
+function imageText(image: HTMLImageElement): string {
+  return image.alt ? "[Image: " + image.alt + "]" : "";
+}
 
-  const elements = [clone, ...Array.from(clone.querySelectorAll("*"))];
-  for (const element of elements) {
-    for (const attribute of Array.from(element.attributes)) {
-      const name = attribute.name.toLowerCase();
-      if (name.startsWith("on") || name === "srcdoc") {
-        element.removeAttribute(attribute.name);
-        continue;
-      }
-      if (["src", "href", "xlink:href", "action", "formaction"].includes(name) &&
-        /^\s*javascript:/i.test(attribute.value)) {
-        element.removeAttribute(attribute.name);
-      }
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+async function imageBlock(image: HTMLImageElement): Promise<{ block: PdfBlock | null; bytes: number }> {
+  const source = image.currentSrc || image.src;
+  if (!source) return { block: null, bytes: 0 };
+  try {
+    const parsed = new URL(source, window.location.href);
+    const requestUrl = parsed.origin === window.location.origin || parsed.protocol === "data:"
+      ? parsed.href
+      : "/api/images/proxy?url=" + encodeURIComponent(parsed.href);
+    const response = await fetch(requestUrl, { credentials: "same-origin", cache: "force-cache" });
+    if (!response.ok) return { block: null, bytes: 0 };
+    const blob = await response.blob();
+    const mime = blob.type.toLowerCase().split(";")[0];
+    if (mime !== "image/png" && mime !== "image/jpeg") return { block: null, bytes: 0 };
+    if (blob.size <= 0 || blob.size > MAX_IMAGE_BYTES) return { block: null, bytes: 0 };
+    return {
+      block: { type: "image", data: arrayBufferToBase64(await blob.arrayBuffer()), mime },
+      bytes: blob.size,
+    };
+  } catch {
+    return { block: null, bytes: 0 };
+  }
+}
+
+function strokesFromSvg(svg: SVGSVGElement): PdfStroke[] {
+  const result: PdfStroke[] = [];
+  const number = "[-+]?(?:\\d+\\.?\\d*|\\.\\d+)";
+  const commandPattern = new RegExp("([ML])\\s*(" + number + ")[ ,]+(" + number + ")", "gi");
+  for (const path of Array.from(svg.querySelectorAll("path"))) {
+    const d = path.getAttribute("d") || "";
+    const points: number[][] = [];
+    let match: RegExpExecArray | null;
+    commandPattern.lastIndex = 0;
+    while ((match = commandPattern.exec(d)) !== null && points.length < 1200) {
+      const x = Number(match[2]);
+      const y = Number(match[3]);
+      if (Number.isFinite(x) && Number.isFinite(y)) points.push([x, y]);
+    }
+    if (points.length >= 2) {
+      result.push({
+        points,
+        color: path.getAttribute("stroke") || "#2563eb",
+        width: Number(path.getAttribute("stroke-width") || 2.6),
+      });
     }
   }
-  clone.querySelectorAll("video").forEach((video) => {
-    video.removeAttribute("autoplay");
-    video.removeAttribute("controls");
-    video.removeAttribute("src");
-    video.querySelectorAll("source, track").forEach((sourceNode) => sourceNode.remove());
-  });
-  return clone;
+  return result;
 }
 
-/** Open synchronously inside the button handler to avoid popup blockers. */
-export function openPdfPrintWindow(): Window {
-  const printWindow = window.open("about:blank", "_blank");
-  if (!printWindow) {
-    throw new Error("The print window was blocked. Allow pop-ups for Olympiad Intelligence and try again.");
-  }
-  printWindow.document.open();
-  printWindow.document.write(
-    "<!doctype html><html><head><meta charset=\"utf-8\"><title>Preparing PDF…</title></head>" +
-    "<body style=\"font:16px system-ui;padding:32px;color:#1f2937\">Preparing print preview…</body></html>",
-  );
-  printWindow.document.close();
-  return printWindow;
+function styleForElement(element: Element, inherited: PdfTextStyle): PdfTextStyle {
+  const tag = element.tagName.toUpperCase();
+  if (tag === "H1") return "title";
+  if (tag === "H2") return "heading";
+  if (tag === "H3" || tag === "H4") return "subheading";
+  if (tag === "SMALL" || element.classList.contains("oi-mock-pdf-source")) return "small";
+  if (element.classList.contains("oi-mock-pdf-header")) return "center";
+  return inherited;
 }
 
-function waitForStylesheet(link: HTMLLinkElement, timeoutMs: number): Promise<void> {
-  if (link.sheet) return Promise.resolve();
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timeout);
-      link.removeEventListener("load", finish);
-      link.removeEventListener("error", finish);
-      resolve();
-    };
-    const timeout = window.setTimeout(finish, timeoutMs);
-    link.addEventListener("load", finish, { once: true });
-    link.addEventListener("error", finish, { once: true });
-    if (link.sheet) finish();
-  });
-}
+async function collectPage(root: HTMLElement): Promise<{ page: PdfPage; imageBytes: number }> {
+  const blocks: PdfBlock[] = [];
+  const strokes: PdfStroke[] = [];
+  let imageBytes = 0;
+  let buffer = "";
+  let bufferStyle: PdfTextStyle = "normal";
 
-function waitForPrintImage(image: HTMLImageElement, timeoutMs: number): Promise<void> {
-  image.loading = "eager";
-  return new Promise((resolve) => {
-    if (image.complete) {
-      if (image.naturalWidth === 0) image.dataset.pdfImageError = "true";
-      resolve();
+  const flush = () => {
+    const text = buffer.replace(/[ \t]+\n/g, "\n").trim();
+    if (text) blocks.push({ type: "text", text, style: bufferStyle });
+    buffer = "";
+    bufferStyle = "normal";
+  };
+
+  const visit = async (node: Node, inherited: PdfTextStyle = "normal"): Promise<void> => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!buffer) bufferStyle = inherited;
+      buffer += node.textContent || "";
       return;
     }
-    let settled = false;
-    const finish = (failed: boolean) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timeout);
-      image.removeEventListener("load", onLoad);
-      image.removeEventListener("error", onError);
-      if (failed) image.dataset.pdfImageError = "true";
-      resolve();
-    };
-    const onLoad = () => finish(false);
-    const onError = () => finish(true);
-    const timeout = window.setTimeout(() => finish(false), timeoutMs);
-    image.addEventListener("load", onLoad, { once: true });
-    image.addEventListener("error", onError, { once: true });
-    if (image.complete) finish(image.naturalWidth === 0);
-  });
+    if (!(node instanceof Element)) return;
+
+    if (node instanceof HTMLImageElement) {
+      flush();
+      const resolved = await imageBlock(node);
+      if (resolved.block) {
+        blocks.push(resolved.block);
+        imageBytes += resolved.bytes;
+      } else if (imageText(node)) {
+        blocks.push({ type: "text", text: imageText(node), style: "small" });
+      }
+      return;
+    }
+    if (node instanceof SVGSVGElement) {
+      flush();
+      strokes.push(...strokesFromSvg(node));
+      return;
+    }
+    if (node.classList.contains("katex")) {
+      const annotation = node.querySelector('annotation[encoding="application/x-tex"]');
+      const value = annotation?.textContent || node.textContent || "";
+      if (!buffer) bufferStyle = inherited;
+      buffer += latexToReadableText(value);
+      return;
+    }
+    if (node.tagName === "BR") {
+      buffer += "\n";
+      return;
+    }
+    if (node instanceof HTMLElement && node.classList.contains("oi-mock-pdf-writing-space")) {
+      flush();
+      blocks.push({ type: "writing_space" });
+      return;
+    }
+
+    const tag = node.tagName.toUpperCase();
+    const isBlock = ["ARTICLE", "HEADER", "FOOTER", "SECTION", "DIV", "P", "H1", "H2", "H3", "H4", "UL", "OL", "LI"].includes(tag);
+    if (isBlock) flush();
+    const nextStyle = styleForElement(node, inherited);
+    for (const child of Array.from(node.childNodes)) await visit(child, nextStyle);
+    if (isBlock) flush();
+  };
+
+  for (const child of Array.from(root.childNodes)) await visit(child);
+  flush();
+
+  const paper = root.querySelector<HTMLElement>(".oi-notebook-paper-preview");
+  return {
+    page: { blocks, background: paper?.dataset.background || "blank", strokes: strokes.slice(0, 1000) },
+    imageBytes,
+  };
 }
 
-function markUnavailableImages(documentToPrint: Document) {
-  documentToPrint.querySelectorAll<HTMLImageElement>("img[data-pdf-image-error='true']").forEach((image) => {
-    const placeholder = documentToPrint.createElement("span");
-    placeholder.className = "oi-pdf-image-unavailable";
-    placeholder.textContent = image.alt
-      ? "Image unavailable: " + image.alt
-      : "Image unavailable";
-    image.replaceWith(placeholder);
-  });
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename.toLowerCase().endsWith(".pdf") ? filename : filename + ".pdf";
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export async function printElementsAsPdf(
+export async function downloadElementsAsPdf(
   elements: HTMLElement[],
   filename: string,
-  printWindow: Window,
+  kind: "mock" | "problem_set" | "notebook",
 ): Promise<void> {
   if (!elements.length) throw new Error("There are no pages to export.");
-  if (printWindow.closed) throw new Error("The print window was closed before the PDF was ready.");
+  const pages: PdfPage[] = [];
+  let totalImageBytes = 0;
 
-  const printDocument = printWindow.document;
-  const wrapper = document.createElement("main");
-  wrapper.setAttribute("data-pdf-print-root", "true");
-
-  // Keep the feature-specific hidden-root class so its page styles still apply,
-  // then reset the root positioning in the print document.
-  const sourceParent = elements[0].parentElement;
-  if (sourceParent?.className) wrapper.className = sourceParent.className;
-  elements.forEach((element) => wrapper.append(safePrintClone(element)));
-
-  const stylesheetLinks = Array.from(
-    document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"][href]'),
-  ).map((link) =>
-    '<link rel="stylesheet" media="all" href="' + escapeHtml(link.href) + '">',
-  ).join("\n");
-
-  const inlineStyles = Array.from(document.querySelectorAll("style"))
-    .map((style) => style.outerHTML)
-    .join("\n");
-
-  const safeTitle = filename.replace(/\.pdf$/i, "").replace(/[\\/:*?"<>|]/g, "-").slice(0, 120) || "Olympiad Intelligence";
-  const printOverrides = [
-    "@page { size: A4 portrait; margin: 0; }",
-    "html, body { margin: 0 !important; padding: 0 !important; min-width: 0 !important; background: #fff !important; }",
-    "body { color: #111; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }",
-    "[data-pdf-print-root], .oi-mock-pdf-root, .oi-custom-set-pdf-root, .oi-notebook-print-root { display:block!important; position:static!important; left:auto!important; top:auto!important; right:auto!important; bottom:auto!important; width:210mm!important; height:auto!important; min-height:0!important; max-height:none!important; margin:0 auto!important; padding:0!important; visibility:visible!important; opacity:1!important; z-index:auto!important; pointer-events:auto!important; overflow:visible!important; }",
-    ".oi-mock-pdf-page, .oi-custom-set-pdf-page, .oi-notebook-print-page { box-sizing:border-box!important; width:210mm!important; min-height:297mm!important; break-after:page!important; page-break-after:always!important; -webkit-print-color-adjust:exact!important; print-color-adjust:exact!important; }",
-    ".oi-notebook-print-page { height:297mm!important; }",
-    ".oi-mock-pdf-page:last-child, .oi-custom-set-pdf-page:last-child, .oi-notebook-print-page:last-child { break-after:auto!important; page-break-after:auto!important; }",
-    "img { max-width:100%; -webkit-print-color-adjust:exact; print-color-adjust:exact; }",
-    ".oi-pdf-image-unavailable { display:block; margin:12px 0; padding:10px; border:1px dashed #b45309; color:#92400e; background:#fffbeb; font:12px/1.4 system-ui,sans-serif; }",
-    "@media screen { body { background:#e5e7eb!important; padding:20px 0!important; } [data-pdf-print-root],.oi-mock-pdf-root,.oi-custom-set-pdf-root,.oi-notebook-print-root { box-shadow:0 8px 28px rgba(0,0,0,.12); } }",
-    "@media print { html,body { width:210mm!important; margin:0!important; padding:0!important; } [data-pdf-print-root],.oi-mock-pdf-root,.oi-custom-set-pdf-root,.oi-notebook-print-root { box-shadow:none!important; } }",
-  ].join("\n");
-
-  const html = "<!doctype html><html><head><meta charset=\"utf-8\">" +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<base href="' + escapeHtml(document.baseURI) + '">' +
-    "<title>" + escapeHtml(safeTitle) + "</title>" +
-    stylesheetLinks + inlineStyles +
-    "<style>" + printOverrides + "</style></head><body>" +
-    wrapper.outerHTML + "</body></html>";
-
-  printDocument.open();
-  printDocument.write(html);
-  printDocument.close();
-
-  const stylesheetPromises = Array.from(
-    printDocument.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'),
-  ).map((link) => waitForStylesheet(link, 8000));
-  await Promise.all(stylesheetPromises);
-
-  try {
-    await Promise.race([
-      printDocument.fonts.ready,
-      new Promise<void>((resolve) => window.setTimeout(resolve, 12000)),
-    ]);
-  } catch {
-    // The browser can print with fallback fonts when a web font is unavailable.
+  for (const element of elements) {
+    const collected = await collectPage(element);
+    totalImageBytes += collected.imageBytes;
+    if (totalImageBytes > MAX_TOTAL_IMAGE_BYTES) {
+      throw new Error("The selected pages contain too many images. Export a smaller group at a time.");
+    }
+    pages.push(collected.page);
   }
 
-  await Promise.all(Array.from(printDocument.images).map((image) => waitForPrintImage(image, 18000)));
-  markUnavailableImages(printDocument);
+  const response = await fetch("/api/pdf/export", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename, kind, pages }),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(payload.error || "PDF export failed.");
+  }
 
-  if (printWindow.closed) throw new Error("The print window was closed before the PDF was ready.");
-  printWindow.document.title = safeTitle;
-  printWindow.addEventListener("afterprint", () => {
-    if (!printWindow.closed) printWindow.close();
-  }, { once: true });
-  printWindow.focus();
-  printWindow.print();
+  const pdf = await response.blob();
+  if (pdf.type !== "application/pdf" || pdf.size < 5) {
+    throw new Error("The server returned an invalid PDF file.");
+  }
+  triggerBlobDownload(pdf, filename);
 }
