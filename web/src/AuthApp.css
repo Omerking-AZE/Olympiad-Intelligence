@@ -200,6 +200,8 @@
 .oi-home-proofline i{width:3px;height:3px;border-radius:50%;background:#687791}
 .oi-home-visual{position:relative;display:grid;place-items:center;min-height:285px;isolation:isolate}
 .oi-home-symbol{position:relative;z-index:1;width:155px;height:155px;display:grid;place-items:center;border:1px solid rgba(210,197,255,.5);border-radius:43px;background:linear-gradient(145deg,rgba(180,158,255,.2),rgba(95,203,211,.09));box-shadow:0 25px 85px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.2);color:#e0d5ff;font-size:93px;transform:rotate(8deg)}
+.oi-home-symbol img{display:block;width:78%;height:78%;max-width:78%;max-height:78%;object-fit:contain;transform:rotate(-8deg)}
+
 .oi-home-orbit{position:absolute;width:280px;height:280px;border:1px solid rgba(169,139,255,.2);border-radius:50%;transform:rotate(-28deg) scaleY(.58)}
 .oi-home-orbit-two{width:350px;height:350px;border-color:rgba(121,221,222,.15);transform:rotate(44deg) scaleY(.58)}
 .oi-home-coordinate,.oi-home-index{position:absolute;color:#7786a2;font:8px "DM Mono",monospace;letter-spacing:.17em}

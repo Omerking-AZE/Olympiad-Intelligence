@@ -7,83 +7,247 @@ function join(parts: Uint8Array[]): Uint8Array {
   for (const part of parts) { result.set(part, offset); offset += part.length; }
   return result;
 }
-function computedClone(source: HTMLElement, target: HTMLElement) {
+function computedClone(source: HTMLElement | SVGElement, target: HTMLElement | SVGElement) {
   const computed = window.getComputedStyle(source);
-  for (let i = 0; i < computed.length; i += 1) { const property = computed.item(i); target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property)); }
-  target.style.setProperty("box-sizing", "border-box"); target.style.setProperty("animation", "none"); target.style.setProperty("transition", "none"); target.style.setProperty("transform", "none"); target.style.setProperty("overflow", "visible");
+  for (let index = 0; index < computed.length; index += 1) {
+    const property = computed.item(index);
+    target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
+  }
+  target.style.setProperty("box-sizing", "border-box");
+  target.style.setProperty("animation", "none");
+  target.style.setProperty("transition", "none");
+  target.style.setProperty("transform", "none");
+  target.style.setProperty("overflow", "visible");
+
   Array.from(source.children).forEach((child, index) => {
     const cloned = target.children.item(index);
-    if (child instanceof HTMLElement && cloned instanceof HTMLElement) computedClone(child, cloned);
-    else if (child instanceof SVGElement && cloned instanceof SVGElement) { const css = window.getComputedStyle(child); for (let i = 0; i < css.length; i += 1) cloned.style.setProperty(css.item(i), css.getPropertyValue(css.item(i))); }
+    if (!cloned) return;
+    if ((child instanceof HTMLElement || child instanceof SVGElement) &&
+      (cloned instanceof HTMLElement || cloned instanceof SVGElement)) {
+      computedClone(child, cloned);
+    }
   });
 }
-async function inlineSafeImage(image: HTMLImageElement): Promise<void> {
-  const source = image.currentSrc || image.getAttribute("src") || "";
-  if (!source || source.startsWith("data:")) return;
-  const url = new URL(source, window.location.href);
+
+function readAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string"
+      ? resolve(reader.result)
+      : reject(new Error("The image could not be prepared for PDF export."));
+    reader.onerror = () => reject(new Error("The image could not be prepared for PDF export."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function inlineAssetUrl(source: string): Promise<string> {
+  const value = source.trim();
+  if (!value || value.startsWith("#") || value.startsWith("data:")) return value;
+
+  let url: URL;
+  try {
+    url = new URL(value, window.location.href);
+  } catch {
+    throw new Error("A problem image has an invalid address and could not be added to the PDF.");
+  }
+  if (!["http:", "https:", "blob:"].includes(url.protocol)) return value;
+
   let fetchUrl = url.href;
-  if (url.origin !== window.location.origin) {
+  if (url.protocol !== "blob:" && url.origin !== window.location.origin) {
     const proxy = new URL("/api/images/proxy", window.location.origin);
     proxy.searchParams.set("url", url.href);
     fetchUrl = proxy.href;
   }
-  const response = await fetch(fetchUrl, { credentials: "same-origin", cache: "force-cache" });
-  if (!response.ok) throw new Error("A problem image could not be loaded for PDF export.");
-  const blob = await response.blob();
-  if (!blob.type.startsWith("image/")) throw new Error("The image service returned an invalid file.");
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("The image could not be prepared for PDF export."));
-    reader.onerror = () => reject(new Error("The image could not be prepared for PDF export."));
-    reader.readAsDataURL(blob);
+
+  const response = await fetch(fetchUrl, {
+    credentials: "same-origin",
+    cache: "force-cache",
   });
+  if (!response.ok) throw new Error("A problem image could not be loaded for PDF export.");
+
+  const blob = await response.blob();
+  const mimeType = (blob.type || response.headers.get("content-type") || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (!mimeType.startsWith("image/")) {
+    throw new Error("The image service returned an invalid file.");
+  }
+  return readAsDataUrl(blob);
+}
+
+async function inlineSafeImage(image: HTMLImageElement): Promise<void> {
+  const source = image.currentSrc || image.getAttribute("src") || image.src || "";
+  if (!source || source.startsWith("data:")) return;
+
+  const dataUrl = await inlineAssetUrl(source);
   image.removeAttribute("srcset");
+  image.removeAttribute("crossorigin");
   image.src = dataUrl;
-  try { await image.decode(); } catch { /* The SVG serializer can still use an already loaded data URL. */ }
+  try {
+    await image.decode();
+  } catch {
+    // Detached clones may reject decode() even when their data URL is valid.
+  }
+}
+
+async function inlineCssUrls(value: string): Promise<string> {
+  const pattern = /url\(\s*(?:(["'])(.*?)\1|([^)]*?))\s*\)/gi;
+  const matches = Array.from(value.matchAll(pattern));
+  if (!matches.length) return value;
+
+  let output = "";
+  let offset = 0;
+  for (const match of matches) {
+    const matchIndex = match.index ?? 0;
+    output += value.slice(offset, matchIndex);
+    const rawUrl = (match[2] ?? match[3] ?? "").trim();
+    if (!rawUrl || rawUrl.startsWith("#") || rawUrl.startsWith("data:")) {
+      output += match[0];
+    } else {
+      const dataUrl = await inlineAssetUrl(rawUrl);
+      output += 'url("' + dataUrl + '")';
+    }
+    offset = matchIndex + match[0].length;
+  }
+  return output + value.slice(offset);
+}
+
+async function inlineElementAssets(root: HTMLElement): Promise<void> {
+  const elements = [root, ...Array.from(root.querySelectorAll("*"))];
+  await Promise.all(elements.map(async (element) => {
+    if (element instanceof HTMLImageElement) {
+      await inlineSafeImage(element);
+    } else if (element instanceof HTMLSourceElement) {
+      // A picture source could override the inlined img through srcset.
+      element.removeAttribute("srcset");
+      element.removeAttribute("src");
+    } else if (element instanceof HTMLVideoElement && element.getAttribute("poster")) {
+      const poster = await inlineAssetUrl(element.getAttribute("poster") || "");
+      element.setAttribute("poster", poster);
+    }
+
+    if (element.namespaceURI === "http://www.w3.org/2000/svg" &&
+      (element.localName === "image" || element.localName === "feimage")) {
+      const href = element.getAttribute("href") ||
+        element.getAttributeNS("http://www.w3.org/1999/xlink", "href") || "";
+      if (href && !href.startsWith("#") && !href.startsWith("data:")) {
+        const dataUrl = await inlineAssetUrl(href);
+        element.setAttribute("href", dataUrl);
+        element.removeAttribute("xlink:href");
+      }
+    }
+
+    if (element instanceof HTMLElement || element instanceof SVGElement) {
+      const style = element.style;
+      for (let index = 0; index < style.length; index += 1) {
+        const property = style.item(index);
+        const value = style.getPropertyValue(property);
+        if (!value.includes("url(")) continue;
+        const inlined = await inlineCssUrls(value);
+        if (inlined !== value) {
+          style.setProperty(property, inlined, style.getPropertyPriority(property));
+        }
+      }
+    }
+  }));
 }
 
 async function waitForImages(root: HTMLElement) {
   await Promise.all(Array.from(root.querySelectorAll("img")).map(async (image) => {
-    if (image.complete) return;
-    await new Promise<void>((resolve) => { image.addEventListener("load", () => resolve(), { once: true }); image.addEventListener("error", () => resolve(), { once: true }); });
+    image.loading = "eager";
+    if (!image.complete) {
+      await new Promise<void>((resolve) => {
+        image.addEventListener("load", () => resolve(), { once: true });
+        image.addEventListener("error", () => resolve(), { once: true });
+      });
+    }
+    if (image.complete && image.naturalWidth > 0) {
+      try {
+        await image.decode();
+      } catch {
+        // The export pass fetches and decodes the source independently.
+      }
+    }
   }));
 }
+
 async function renderElement(element: HTMLElement): Promise<Uint8Array> {
   const width = Math.max(1, Math.ceil(element.scrollWidth || element.getBoundingClientRect().width));
   const height = Math.max(1, Math.ceil(element.scrollHeight || element.getBoundingClientRect().height));
-  const clone = element.cloneNode(true) as HTMLElement; computedClone(element, clone);
-  await Promise.all(Array.from(clone.querySelectorAll("img")).map(inlineSafeImage));
-  clone.style.setProperty("display", "block"); clone.style.setProperty("position", "relative"); clone.style.setProperty("width", width + "px"); clone.style.setProperty("height", height + "px"); clone.style.setProperty("min-height", height + "px"); clone.style.setProperty("max-height", "none"); clone.style.setProperty("margin", "0");
+  const clone = element.cloneNode(true) as HTMLElement;
+  computedClone(element, clone);
+  await inlineElementAssets(clone);
+
+  clone.style.setProperty("display", "block");
+  clone.style.setProperty("position", "relative");
+  clone.style.setProperty("width", width + "px");
+  clone.style.setProperty("height", height + "px");
+  clone.style.setProperty("min-height", height + "px");
+  clone.style.setProperty("max-height", "none");
+  clone.style.setProperty("margin", "0");
   clone.querySelectorAll("textarea,input,select,button").forEach((control) => {
     const replacement = document.createElement("div");
-    replacement.textContent = control instanceof HTMLTextAreaElement || control instanceof HTMLInputElement ? control.value : control instanceof HTMLSelectElement ? control.selectedOptions[0]?.textContent || "" : "";
-    replacement.style.cssText = "white-space:pre-wrap;color:#1e3a8a;font:inherit;"; control.replaceWith(replacement);
+    replacement.textContent = control instanceof HTMLTextAreaElement || control instanceof HTMLInputElement
+      ? control.value
+      : control instanceof HTMLSelectElement
+        ? control.selectedOptions[0]?.textContent || ""
+        : "";
+    replacement.style.cssText = "white-space:pre-wrap;color:#1e3a8a;font:inherit;";
+    control.replaceWith(replacement);
   });
-  const wrapper = document.createElement("div"); wrapper.setAttribute("xmlns", "http://www.w3.org/1999/xhtml"); wrapper.style.width = width + "px"; wrapper.style.height = height + "px"; wrapper.style.overflow = "visible"; wrapper.append(clone);
+
+  const wrapper = document.createElement("div");
+  wrapper.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+  wrapper.style.width = width + "px";
+  wrapper.style.height = height + "px";
+  wrapper.style.overflow = "visible";
+  wrapper.append(clone);
+
   const serialized = new XMLSerializer().serializeToString(wrapper);
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><foreignObject width="100%" height="100%">' + serialized + '</foreignObject></svg>';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
+    '"><foreignObject width="100%" height="100%">' + serialized + "</foreignObject></svg>";
   const source = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
   try {
-    const image = new Image(); image.decoding = "async"; image.src = source;
-    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error("This page could not be rendered for PDF export.")); });
-    const scale = Math.min(1600 / width, 2200 / height); const canvas = document.createElement("canvas"); canvas.width = 1600; canvas.height = 2200;
-    const context = canvas.getContext("2d"); if (!context) throw new Error("PDF export is unavailable in this browser.");
-    context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height); const drawWidth = width * scale; const drawHeight = height * scale; context.drawImage(image, (1600 - drawWidth) / 2, (2200 - drawHeight) / 2, drawWidth, drawHeight);
+    const image = new Image();
+    image.decoding = "async";
+    image.src = source;
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("This page could not be rendered for PDF export."));
+    });
+
+    const scale = Math.min(1600 / width, 2200 / height);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1600;
+    canvas.height = 2200;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("PDF export is unavailable in this browser.");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const drawWidth = width * scale;
+    const drawHeight = height * scale;
+    context.drawImage(image, (1600 - drawWidth) / 2, (2200 - drawHeight) / 2, drawWidth, drawHeight);
+
     const blob = await new Promise<Blob>((resolve, reject) => {
       try {
         canvas.toBlob(
-          (result) => result ? resolve(result) : reject(new Error("The PDF page could not be encoded.")),
+          (result) => result
+            ? resolve(result)
+            : reject(new Error("The PDF page could not be encoded.")),
           "image/jpeg",
           0.94,
         );
       } catch (reason) {
         reject(reason instanceof DOMException && reason.name === "SecurityError"
-          ? new Error("The PDF renderer could not inline one of the problem images. Reopen the question and try again.")
+          ? new Error("A problem image is still hosted outside the platform and could not be safely embedded in the PDF.")
           : reason);
       }
     });
     return new Uint8Array(await blob.arrayBuffer());
-  } finally { URL.revokeObjectURL(source); }
+  } finally {
+    URL.revokeObjectURL(source);
+  }
 }
 function buildPdf(images: Uint8Array[]): Blob {
   const objects: Uint8Array[] = []; const pageIds = images.map((_, index) => 3 + index * 3);
