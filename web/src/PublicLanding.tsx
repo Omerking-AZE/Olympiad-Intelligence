@@ -79,7 +79,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
     <div className="oi-public-site">
       <header className="oi-public-header">
         <a className="oi-public-brand" href="#home" aria-label={t("Olympiad Intelligence home")}>
-          <img className="oi-public-brand-mark" src="/favicon-512.png" alt="" aria-hidden="true" />
+          <img className="oi-public-brand-mark" src="/favicon.svg" alt="" aria-hidden="true" />
           <span className="oi-public-brand-copy">
             <strong>OLYMPIAD</strong>
             <small>INTELLIGENCE</small>
@@ -317,7 +317,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
       </main>
 
       <footer className="oi-public-footer">
-        <a className="oi-public-footer-brand" href="#home"><img className="oi-public-footer-mark" src="/favicon-512.png" alt="" aria-hidden="true" /><span>OLYMPIAD INTELLIGENCE</span></a>
+        <a className="oi-public-footer-brand" href="#home"><img className="oi-public-footer-mark" src="/favicon.svg" alt="" aria-hidden="true" /><span>OLYMPIAD INTELLIGENCE</span></a>
         <span>{t("Mathematical thinking · Practice · Progress")}</span>
         <div className="oi-public-footer-links">
           <a href="#privacy-policy">{t("Privacy")}</a>

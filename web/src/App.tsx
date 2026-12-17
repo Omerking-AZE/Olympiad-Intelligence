@@ -97,7 +97,7 @@ export default function App() {
     return (
       <main className="oi-verification-page">
         <section className="oi-verification-card">
-          <div className="oi-public-brand-mark">∑</div>
+          <img className="oi-public-brand-mark" src="/favicon.svg" alt="Olympiad Intelligence" />
           <span className="oi-public-section-kicker">OLYMPIAD INTELLIGENCE</span>
           <h1>
             {verificationState === "loading"
@@ -123,7 +123,7 @@ export default function App() {
       <Suspense
         fallback={
           <main className="oi-public-loading" role="status">
-            <span className="oi-public-loading-mark">∑</span>
+            <img className="oi-public-loading-mark" src="/favicon.svg" alt="" />
             <span>Opening your workspace…</span>
           </main>
         }

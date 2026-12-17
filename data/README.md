@@ -17,7 +17,7 @@ data/
 
 The project's data originates from **MathNet**, a dataset of **27,817 mathematical olympiad problems** collected from countries and competitions around the world.
 
-For the current development stage, the project works with a **1,000-problem sample** drawn from the full MathNet dataset.
+The application imports the full MathNet v0 train split (27,817 records in the current source release) into its application database. Individual research experiments may still use smaller samples.
 
 ### Fields available per problem
 

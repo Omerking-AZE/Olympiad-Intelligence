@@ -70,7 +70,7 @@ async function downloadCard(profile: StudentIntelligence) {
     colors[2] + '" stroke-opacity=".11" fill="none"/></pattern><clipPath id="avatarClip"><circle cx="450" cy="285" r="142"/></clipPath></defs><rect x="18" y="18" width="864" height="1164" rx="48" fill="url(#bg)" stroke="' +
     colors[2] + '" stroke-width="6"/><rect x="34" y="34" width="832" height="1132" rx="36" fill="url(#grid)"/><circle cx="450" cy="285" r="150" fill="none" stroke="' +
     colors[2] + '" stroke-width="3"/>' +
-    (profile.avatar_data ? '<image href="' + xml(profile.avatar_data) + '" x="308" y="143" width="284" height="284" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)"/>' : '<text x="450" y="330" fill="' + colors[2] + '" font-size="125" text-anchor="middle">∑</text>') +
+    (profile.avatar_data ? '<image href="' + xml(profile.avatar_data) + '" x="308" y="143" width="284" height="284" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)"/>' : '<circle cx="450" cy="248" r="72" fill="' + colors[2] + '"/><path d="M285 438c8-90 72-137 165-137s157 47 165 137" fill="' + colors[2] + '"/>') +
     '<text x="450" y="82" fill="' + colors[2] +
     '" text-anchor="middle" font-size="26" letter-spacing="7">OLYMPIAD INTELLIGENCE</text><text x="120" y="250" fill="' + colors[2] +
     '" font-size="50" font-weight="800">' + rating + '</text><text x="120" y="291" fill="#fff" font-size="22" letter-spacing="3">OVR</text>' +
@@ -382,7 +382,7 @@ function AuthScreen({
     {onExit && <button className="oi-auth-back" type="button" onClick={onExit}>← {t("Back to website")}</button>}
     <div className="oi-auth-orbit oi-auth-orbit-a"/><div className="oi-auth-orbit oi-auth-orbit-b"/>
     <section className="oi-auth-card">
-      <div className="oi-auth-brand"><span>∑</span><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
+      <div className="oi-auth-brand"><img src="/favicon.svg" alt="" /><div><strong>OLYMPIAD</strong><small>INTELLIGENCE</small></div></div>
       <div className="oi-auth-eyebrow">{t("YOUR PERSONAL MATHEMATICS PROFILE")}</div>
       <h1>{t(heading)}</h1>
       <p className="oi-auth-intro">{t(description)}</p>
@@ -484,7 +484,7 @@ function PlayerCard({ profile, onDownload }: { profile: StudentIntelligence; onD
       <button className="oi-primary-cta compact" type="button" onClick={onDownload}>↓ {t("Download card")}</button></div>
     <div className={"oi-fifa-card tier-" + tier.toLowerCase()}>
       <div className="oi-fifa-topline"><span>✦ OLYMPIAD INTELLIGENCE</span><span>{tier}</span></div>
-      <div className="oi-fifa-main"><div className="oi-fifa-rating"><strong>{rating}</strong><span>OVR</span></div><div className="oi-fifa-emblem">{profile.avatar_data ? <img src={profile.avatar_data} alt={t("Profile photo")} /> : <span>∑</span>}</div></div>
+      <div className="oi-fifa-main"><div className="oi-fifa-rating"><strong>{rating}</strong><span>OVR</span></div><div className="oi-fifa-emblem"><img src={profile.avatar_data || "/default-avatar.svg"} alt={t("Profile photo")} /></div></div>
       <h3>{profile.student_name}</h3><div className="oi-fifa-subtitle">{t("MATHEMATICS · PERSONAL PROFILE")}</div><div className="oi-fifa-divider"/>
       <div className="oi-fifa-stats">{SKILLS.map(([key,code,label])=><div key={key}><span>{code}</span><strong>{Math.round(profile.skill_ratings?.[key] ?? 55)}</strong><small>{t(label)}</small></div>)}</div>
       <div className="oi-fifa-bottom">{profile.show_solved_on_card !== false && <span>{profile.problems_solved} {t("SOLVED")}</span>}<span>{profile.problems_attempted} {t("ATTEMPTS")}</span></div>
@@ -784,7 +784,7 @@ function MockContestCard() {
   }
 
   return (
-    <section className="oi-panel oi-mock-card">
+    <section className="oi-panel oi-mock-card" id="mock-contest">
       <div className="oi-panel-heading">
         <div>
           <span className="oi-eyebrow">{t("EXAM PRACTICE")}</span>
@@ -1530,7 +1530,7 @@ function HomePage({ onOverview, onProblemBank }: { onOverview: () => void; onPro
         <div className="oi-home-visual" aria-hidden="true">
           <div className="oi-home-orbit oi-home-orbit-one" />
           <div className="oi-home-orbit oi-home-orbit-two" />
-          <div className="oi-home-symbol">∑</div>
+          <div className="oi-home-symbol"><img src="/favicon.svg" alt={t("Olympiad Intelligence")} /></div>
           <span className="oi-home-coordinate">MATHEMATICS / DATA / PROGRESS</span>
           <span className="oi-home-index">OI — 01</span>
         </div>
@@ -1635,7 +1635,7 @@ function DailyProblemCard() {
     }
   }
 
-  return <section className="oi-daily-card oi-panel" aria-labelledby="oi-daily-title">
+  return <section className="oi-daily-card oi-panel" id="daily-problem" aria-labelledby="oi-daily-title">
     <div className="oi-daily-topline">
       <div><span className="oi-eyebrow">{t("DAILY PRACTICE")}</span><h2 id="oi-daily-title">{t("Daily Problem")}</h2></div>
       <div className="oi-daily-countdown"><small>{t("NEW PROBLEM IN")}</small><strong>{remaining || "--:--:--"}</strong><span>UTC</span></div>
@@ -1789,7 +1789,7 @@ function WeeklyChallengeCard() {
     }
   }
 
-  return <section className="oi-weekly-card oi-panel" aria-labelledby="oi-weekly-title">
+  return <section className="oi-weekly-card oi-panel" id="weekly-challenge" aria-labelledby="oi-weekly-title">
     <div className="oi-weekly-heading">
       <div><span className="oi-eyebrow">{t("WEEKLY PRACTICE")}</span><h2 id="oi-weekly-title">{t("Weekly Challenge")}</h2>
         <p>{t("One shared olympiad problem. Solve it, submit your reasoning, and compare verified results.")}</p></div>
@@ -1862,9 +1862,7 @@ function ProfilePage({ profile, onSettings, onCard }: { profile: StudentIntellig
   return <section className="oi-profile-page">
     <div className="oi-profile-hero oi-panel">
       <div className="oi-profile-identity">
-        <div className="oi-profile-avatar-large">
-          {avatar ? <img src={avatar} alt={t("Profile photo")} /> : <span>{profile.student_name.trim().charAt(0).toUpperCase() || "∑"}</span>}
-        </div>
+        <div className="oi-profile-avatar-large"><img src={avatar || "/default-avatar.svg"} alt={t("Profile photo")} /></div>
         <div className="oi-profile-name">
           <span className="oi-eyebrow">{t("YOUR PROFILE")}</span>
           <h1>{profile.student_name}</h1>
@@ -2025,9 +2023,7 @@ function ProfileSettings({ profile, onProfileUpdated }: {
     <form className="oi-panel oi-settings-panel" onSubmit={saveProfile}>
       <div className="oi-panel-heading"><div><span className="oi-eyebrow">{t("PROFILE IDENTITY")}</span><h2>{t("Your profile")}</h2></div></div>
       <div className="oi-avatar-editor">
-        <div className="oi-profile-avatar-large">
-          {avatarData ? <img src={avatarData} alt={t("Profile photo")} /> : <span>{displayName.trim().charAt(0).toUpperCase() || "∑"}</span>}
-        </div>
+        <div className="oi-profile-avatar-large"><img src={avatarData || "/default-avatar.svg"} alt={t("Profile photo")} /></div>
         <div className="oi-avatar-actions">
           <strong>{t("Profile photo")}</strong>
           <p>{t("A square image works best. It will be cropped to a circle on your Player Card.")}</p>
@@ -2285,6 +2281,20 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
       : "home";
   });
   const [error,setError]=useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const closeMenu = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && !moreMenuRef.current?.contains(target)) setMoreOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setMoreOpen(false); };
+    document.addEventListener("pointerdown", closeMenu);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => { document.removeEventListener("pointerdown", closeMenu); document.removeEventListener("keydown", closeOnEscape); };
+  }, [moreOpen]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -2314,21 +2324,29 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   if(!user)return <AuthScreen onAuthenticated={authenticated} initialMode={initialMode} resetToken={resetToken} onExit={onExit}/>;
   return <main className="oi-platform">
     <header className="oi-platform-header">
-      <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("home");}}><span>∑</span><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
+      <a className="oi-platform-brand" href="#" onClick={e=>{e.preventDefault();setTab("home");}}><img src="/favicon.svg" alt="" /><strong>OLYMPIAD <i>INTELLIGENCE</i></strong></a>
       <nav className="oi-platform-nav" aria-label={t("Workspace")}>
         <button className={tab==="home"?"active":""} onClick={()=>setTab("home")} type="button">{t("Home")}</button>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
-        <button className={tab==="roadmap"?"active":""} onClick={()=>setTab("roadmap")} type="button">{t("Training Plan")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
-        <button className={tab==="sets"?"active":""} onClick={()=>setTab("sets")} type="button">{t("My sets")}</button>
-        <button className={tab==="community"?"active":""} onClick={()=>setTab("community")} type="button">{t("Community")}</button>
-        <button className={tab==="notebooks"?"active":""} onClick={()=>setTab("notebooks")} type="button">{t("Notebook")}</button>
-        <button className={tab==="moderation"?"active":""} onClick={()=>setTab("moderation")} type="button">{t("Moderation")}</button>
+        <div className="oi-nav-more" ref={moreMenuRef}>
+          <button className={["roadmap","sets","community","notebooks","moderation"].includes(tab) ? "active" : ""} type="button" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>{t("More")} <span aria-hidden="true">⌄</span></button>
+          {moreOpen && <div className="oi-nav-more-menu" role="menu" aria-label={t("More")}>
+            <button type="button" role="menuitem" onClick={() => { setTab("roadmap"); setMoreOpen(false); }}>{t("Training Plan")}</button>
+            <button type="button" role="menuitem" onClick={() => { setTab("home"); setMoreOpen(false); window.setTimeout(() => document.getElementById("daily-problem")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>{t("Daily Problem")}</button>
+            <button type="button" role="menuitem" onClick={() => { setTab("home"); setMoreOpen(false); window.setTimeout(() => document.getElementById("weekly-challenge")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>{t("Weekly Challenge")}</button>
+            <button type="button" role="menuitem" onClick={() => { setTab("home"); setMoreOpen(false); window.setTimeout(() => document.getElementById("mock-contest")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>{t("Mock Contests")}</button>
+            <button type="button" role="menuitem" onClick={() => { setTab("sets"); setMoreOpen(false); }}>{t("My sets")}</button>
+            <button type="button" role="menuitem" onClick={() => { setTab("community"); setMoreOpen(false); }}>{t("Community")}</button>
+            <button type="button" role="menuitem" onClick={() => { setTab("notebooks"); setMoreOpen(false); }}>{t("Notebook")}</button>
+            <button type="button" role="menuitem" onClick={() => { setTab("moderation"); setMoreOpen(false); }}>{t("Moderation")}</button>
+          </div>}
+        </div>
       </nav>
       <div className="oi-platform-user">
         <div className="oi-account-menu">
           <button type="button" className="oi-user-avatar-button" onClick={()=>setTab("profile")} aria-label={t("Open account menu")} aria-haspopup="menu">
-            {profile?.avatar_data ? <img src={profile.avatar_data} alt="" /> : <span>{user.display_name.trim().charAt(0).toUpperCase() || "∑"}</span>}
+            <img src={profile?.avatar_data || "/default-avatar.svg"} alt="" />
           </button>
           <div className="oi-account-dropdown" role="menu" aria-label={t("Account menu")}>
             <button type="button" role="menuitem" onClick={()=>setTab("profile")}>{t("Account")}</button>

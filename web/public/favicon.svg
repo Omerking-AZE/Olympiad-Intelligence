@@ -1,11 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="92" fill="#050d28"/>
-<circle cx="256" cy="256" r="190" fill="none" stroke="#244a91" stroke-width="10"/>
-<ellipse cx="256" cy="256" rx="98" ry="190" fill="none" stroke="#1c376d" stroke-width="7"/>
-<path d="M68 256H444M256 62V450" stroke="#1c376d" stroke-width="7" fill="none"/>
-<path d="M142 149H360L258 256L360 363H142" fill="none" stroke="#f8fbff" stroke-width="34" stroke-linejoin="round"/>
-<path d="M315 199L411 332H252Z" fill="none" stroke="#f8fbff" stroke-width="11" stroke-linejoin="round"/>
-<path d="M74 376C156 470 319 430 431 190" fill="none" stroke="#32d5dd" stroke-width="28" stroke-linecap="round"/>
-<path d="M390 89L411 42L432 89L411 136Z" fill="#f8fbff"/>
-<circle cx="144" cy="151" r="12" fill="#ffbd57"/>
+<defs>
+  <linearGradient id="orbit" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#27d9e6"/><stop offset=".52" stop-color="#168eff"/><stop offset="1" stop-color="#25d6e9"/></linearGradient>
+  <linearGradient id="globe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#315bb1"/><stop offset="1" stop-color="#122b66"/></linearGradient>
+  <linearGradient id="sigma" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#eaf0ff"/></linearGradient>
+  <filter id="glow"><feGaussianBlur stdDeviation="9"/></filter>
+</defs>
+<rect width="512" height="512" rx="72" fill="#020b29"/>
+<circle cx="256" cy="256" r="178" fill="none" stroke="url(#globe)" stroke-width="5"/>
+<ellipse cx="256" cy="256" rx="92" ry="178" fill="none" stroke="#193a7e" stroke-width="3"/>
+<path d="M78 256H434M256 78V434M126 126H386M126 386H386" fill="none" stroke="#193a7e" stroke-width="3" opacity=".8"/>
+<path d="M256 72V440M72 256H440" stroke="#3157a2" stroke-width="2" opacity=".55"/>
+<path d="M134 150H345V226C329 178 296 172 246 172H202L274 245L191 346H357V410H126L235 256Z" fill="url(#sigma)" transform="translate(0 -8)"/>
+<path d="M315 216L386 318H258Z" fill="none" stroke="#f7f9ff" stroke-width="8" stroke-linejoin="round"/>
+<circle cx="315" cy="216" r="9" fill="#fff"/>
+<path d="M287 260Q310 269 321 295" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="11 9"/>
+<path d="M82 349C119 429 239 425 355 345C454 277 465 203 408 157" fill="none" stroke="#20b9e9" stroke-width="28" stroke-linecap="round" opacity=".9" filter="url(#glow)"/>
+<path d="M82 349C119 429 239 425 355 345C454 277 465 203 408 157" fill="none" stroke="url(#orbit)" stroke-width="22" stroke-linecap="round"/>
+<path d="M391 99C405 130 427 142 462 143C427 145 405 157 391 188C378 157 356 145 321 143C356 142 378 130 391 99Z" fill="#fff"/>
 </svg>

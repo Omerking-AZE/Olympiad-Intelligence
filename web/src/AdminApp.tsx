@@ -490,10 +490,10 @@ export default function AdminApp() {
     reports: "Reports inbox", community: "Community review", moderators: "Moderators & appeals", audit: "Admin audit log", visitors: "Visitor intelligence",
     dataset: "Dataset health", system: "System health",
   };
-  if (phase === "checking") return <main className="oi-admin-loading"><span className="oi-admin-mark">OI</span><p>Restoring administrator session…</p></main>;
+  if (phase === "checking") return <main className="oi-admin-loading"><img className="oi-admin-mark" src="/favicon.svg" alt="Olympiad Intelligence" /><p>Restoring administrator session…</p></main>;
   if (phase !== "ready" || !user) {
     return <main className="oi-admin-auth-shell"><section className="oi-admin-login-card">
-      <div className="oi-admin-mark">OI</div><span className="oi-admin-kicker">OLYMPIAD INTELLIGENCE · PRIVATE</span>
+      <img className="oi-admin-mark" src="/favicon.svg" alt="Olympiad Intelligence" /><span className="oi-admin-kicker">OLYMPIAD INTELLIGENCE · PRIVATE</span>
       <h1>Administrator access</h1><p className="oi-admin-login-copy">Sign in with the account explicitly authorized for the administrator console.</p>
       {phase === "forbidden" && <div className="oi-admin-alert">This account is not authorized to use the administrator console. Sign out and use the designated administrator account.</div>}
       <form onSubmit={submitLogin} className="oi-admin-login-form">
@@ -507,7 +507,7 @@ export default function AdminApp() {
 
   return <main className="oi-admin-shell">
     <aside className={"oi-admin-sidebar" + (mobileNavOpen ? " is-open" : "")}>
-      <a className="oi-admin-brand" href="/en" aria-label="Admin overview"><span className="oi-admin-brand-mark">OI</span><span><strong>OLYMPIAD</strong><small>INTELLIGENCE / ADMIN</small></span></a>
+      <a className="oi-admin-brand" href="/en" aria-label="Admin overview"><img className="oi-admin-brand-mark" src="/favicon.svg" alt="" /><span><strong>OLYMPIAD</strong><small>INTELLIGENCE / ADMIN</small></span></a>
       <div className="oi-admin-sidebar-label">PLATFORM</div>
       <nav className="oi-admin-nav" aria-label="Administrator navigation">
         <button className={tab === "overview" ? "active" : ""} onClick={() => navigate("overview")}>Overview</button>
