@@ -67,7 +67,7 @@ def _require_queue(handler, db, user_id, queue_key):
 
 
 def _audit(db, actor_id, actor_role, action, target_type, target_id, details=None):
-    if actor_role not in {"admin", "moderator"}:
+    if actor_role not in {"admin", "moderator", "user"}:
         raise ValueError("Invalid moderation actor.")
     db.execute(
         """
@@ -242,7 +242,9 @@ def apply_for_moderator(db, user_id, motivation):
         """,
         (user_id, text, now, now),
     )
-    return int(cursor.lastrowid)
+    application_id = int(cursor.lastrowid)
+    _audit(db, user_id, "user", "moderator.application_submitted", "moderator_application", application_id)
+    return application_id
 
 
 def withdraw_application(db, user_id):
@@ -260,6 +262,12 @@ def withdraw_application(db, user_id):
     )
     if cursor.rowcount != 1:
         raise LookupError("No pending moderator application was found.")
+    row = db.execute(
+        "SELECT id FROM moderator_applications WHERE user_id=? AND status='revoked' ORDER BY updated_at DESC, id DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    if row:
+        _audit(db, user_id, "user", "moderator.application_withdrawn", "moderator_application", row["id"])
 
 
 def submit_appeal(db, user_id, event_id, appeal_text):

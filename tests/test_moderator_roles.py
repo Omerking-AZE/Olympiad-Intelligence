@@ -347,6 +347,36 @@ class TestModeratorRolesAndAppeals(unittest.TestCase):
             "SELECT reversed_at FROM collection_moderation_events WHERE id=?", (event_id,)
         ).fetchone()["reversed_at"])
 
+    def test_owner_appeal_endpoint_succeeds_and_is_audited(self):
+        self.approve_moderator()
+        review = FakeHandler(user_id=self.moderator)
+        handle_moderation_post(
+            review, "/api/moderation/community-reports/action",
+            {"report_id": self.report_id, "action": "hide"},
+        )
+        event_id = int(self.db.execute(
+            "SELECT id FROM collection_moderation_events WHERE collection_id=?",
+            (self.collection_id,),
+        ).fetchone()["id"])
+        handler = FakeHandler(user_id=self.owner)
+        handle_moderation_post(
+            handler, "/api/moderation/appeals",
+            {
+                "moderation_event_id": event_id,
+                "appeal_text": "The collection was hidden in error because the listed variants were intentionally included for extra practice.",
+            },
+        )
+        self.assertEqual(handler.response[0], 201)
+        self.assertTrue(handler.response[1]["ok"])
+        logged = self.db.execute(
+            """
+            SELECT actor_role, action FROM moderation_action_log
+            WHERE actor_user_id=? AND action='community_collection.appeal_submitted'
+            """,
+            (self.owner,),
+        ).fetchone()
+        self.assertEqual(logged["actor_role"], "user")
+
     def test_owner_cannot_appeal_deleted_collection(self):
         self.approve_moderator()
         handler = FakeHandler(user_id=self.moderator)
