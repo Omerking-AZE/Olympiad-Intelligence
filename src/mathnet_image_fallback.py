@@ -24,8 +24,16 @@ DATASET_VIEWER = "https://datasets-server.huggingface.co/filter"
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 _ALLOWED_IMAGE_HOSTS = {"datasets-server.huggingface.co"}
-_IMAGE_NAME = re.compile(r"^([A-Za-z0-9]{4})_([1-9]|1[0-5])\.png$")
+_IMAGE_NAME = re.compile(r"^([A-Za-z0-9_-]{1,80})_([1-9]|1[0-5])\.png$")
 _LOCK = threading.RLock()
+
+
+def _is_allowed_image_host(host: str | None) -> bool:
+    value = str(host or "").lower()
+    return (
+        value == "huggingface.co" or value.endswith(".huggingface.co")
+        or value == "hf.co" or value.endswith(".hf.co")
+    )
 
 
 @lru_cache(maxsize=512)
@@ -62,7 +70,7 @@ def _dataset_image_sources(dataset_id: str) -> tuple[str, ...]:
             sources.append("")
             continue
         parsed = urlparse(source)
-        if parsed.scheme != "https" or parsed.hostname not in _ALLOWED_IMAGE_HOSTS:
+        if parsed.scheme != "https" or not _is_allowed_image_host(parsed.hostname):
             sources.append("")
             continue
         sources.append(source)
@@ -95,10 +103,14 @@ def restore_mathnet_image(filename: str, image_dir: Path | str) -> bytes | None:
                 return None
             source = sources[image_index]
             parsed = urlparse(source)
-            if parsed.scheme != "https" or parsed.hostname not in _ALLOWED_IMAGE_HOSTS:
+            if parsed.scheme != "https" or not _is_allowed_image_host(parsed.hostname):
                 return None
             request = Request(source, headers={"User-Agent": "OlympiadIntelligence/1.0"})
             with urlopen(request, timeout=15) as response:
+                final_url = response.geturl() if hasattr(response, "geturl") else source
+                final = urlparse(final_url)
+                if final.scheme != "https" or not _is_allowed_image_host(final.hostname):
+                    return None
                 raw = response.read(MAX_SOURCE_BYTES + 1)
             if not raw or len(raw) > MAX_SOURCE_BYTES:
                 return None

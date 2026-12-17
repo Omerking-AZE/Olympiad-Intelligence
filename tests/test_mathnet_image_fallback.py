@@ -32,7 +32,7 @@ class TestMathNetImageFallback(unittest.TestCase):
 
     def test_rejects_untrusted_or_unrecognized_cache_names_without_network(self):
         with tempfile.TemporaryDirectory() as folder, patch("mathnet_image_fallback.urlopen") as fetch:
-            for filename in ("../../secret.png", "abc_1.png", "abcd_16.png", "abcd_0.png"):
+            for filename in ("../../secret.png", "bad/name_1.png", "abcd.png", "abcd_16.png", "abcd_0.png"):
                 self.assertIsNone(restore_mathnet_image(filename, folder))
             fetch.assert_not_called()
 
@@ -52,6 +52,20 @@ class TestMathNetImageFallback(unittest.TestCase):
                 self.assertEqual(image.size, (3, 2))
             self.assertEqual(fetch.call_count, 2)
             self.assertEqual(restore_mathnet_image("a1b2_1.png", folder), restored)
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_restores_images_for_long_importer_ids_and_huggingface_cdn_hosts(self):
+        image_url = "https://cdn-lfs-us-1.huggingface.co/cached-assets/mathnet/figure.png"
+        row = {"rows": [{"row": {"images": [{"src": image_url, "width": 3, "height": 2}]}}]}
+        raw_image = self.png_bytes()
+        filename = "mathnet_problem-42_1.png"
+        with tempfile.TemporaryDirectory() as folder, patch(
+            "mathnet_image_fallback.urlopen",
+            side_effect=[FakeResponse(json.dumps(row).encode()), FakeResponse(raw_image)],
+        ) as fetch:
+            restored = restore_mathnet_image(filename, folder)
+            self.assertIsNotNone(restored)
+            self.assertTrue((Path(folder) / filename).is_file())
             self.assertEqual(fetch.call_count, 2)
 
     def test_rejects_untrusted_image_hosts(self):
