@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
 from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, ensure_session_secret, init_db
+from notebook_api import handle_notebook_get, handle_notebook_post
 
 HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
@@ -37,6 +38,7 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_PROFILE_BODY_BYTES = 512 * 1024
 MAX_PROFILE_AVATAR_BYTES = 256 * 1024
 MAX_WEEKLY_BODY_BYTES = 5 * 1024 * 1024
+MAX_NOTEBOOK_BODY_BYTES = 640 * 1024
 SECRET = ensure_session_secret()
 ALLOWED_ORIGINS = {
     item.strip().rstrip("/")
@@ -1189,6 +1191,8 @@ class PlatformHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if handle_notebook_get(self, path):
+            return
         if path == "/api/health":
             with connect() as db:
                 count = db.execute("SELECT COUNT(*) FROM problems").fetchone()[0]
@@ -1319,6 +1323,9 @@ class PlatformHandler(BaseHTTPRequestHandler):
                 "page": page, "per_page": per_page,
                 "pages": max(1, (total + per_page - 1) // per_page),
             })
+            return
+
+        if handle_notebook_post(self, path, payload):
             return
 
         if path.startswith("/api/community-collections/"):
@@ -2456,7 +2463,7 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
-            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path in {"/api/weekly-challenge/submit", "/api/mock-contests/save-answer"} else MAX_BODY_BYTES
+            body_limit = MAX_PROFILE_BODY_BYTES if path == "/api/profile/update" else MAX_WEEKLY_BODY_BYTES if path in {"/api/weekly-challenge/submit", "/api/mock-contests/save-answer"} else MAX_NOTEBOOK_BODY_BYTES if path.startswith(("/api/notebooks", "/api/shared-notebooks/")) else MAX_BODY_BYTES
             payload = self.read_body(max_bytes=body_limit)
         except ValueError as error:
             self.send_json(400, {"ok": False, "error": str(error)})
