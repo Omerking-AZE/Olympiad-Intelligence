@@ -392,7 +392,7 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
       // getImageData is the supported origin-clean probe; there is no public
       // canvas.isOriginClean property. It pinpoints taint before PDF encoding.
       context.getImageData(0, 0, 1, 1);
-    } catch (reason) {
+    } catch {
       const remainingHosts = collectExternalResourceHosts(clone);
       const detail = remainingHosts.length
         ? " Remaining external host(s): " + remainingHosts.join(", ") + "."
@@ -411,7 +411,7 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
         );
       } catch (reason) {
         reject(reason instanceof DOMException && reason.name === "SecurityError"
-          ? new Error("The PDF page contains a resource the browser will not allow to be exported.")
+          ? new Error("The PDF page contains a resource the browser will not allow to be exported.", { cause: reason })
           : reason);
       }
     });
