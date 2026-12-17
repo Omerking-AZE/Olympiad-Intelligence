@@ -871,11 +871,12 @@ def fetch_trusted_external_problem_image(raw_url):
     try:
         parsed = urlparse(str(raw_url or ""))
         host = (parsed.hostname or "").lower()
-        allowed = lambda value: (
-            value == "huggingface.co" or value.endswith(".huggingface.co")
-            or value == "hf.co" or value.endswith(".hf.co")
-        )
-        if parsed.scheme != "https" or not allowed(host) or parsed.username or parsed.password or parsed.port or len(str(raw_url)) > 4096:
+        def allowed_host(value):
+            return (
+                value == "huggingface.co" or value.endswith(".huggingface.co")
+                or value == "hf.co" or value.endswith(".hf.co")
+            )
+        if parsed.scheme != "https" or not allowed_host(host) or parsed.username or parsed.password or parsed.port or len(str(raw_url)) > 4096:
             return None
         request = Request(str(raw_url), headers={
             "Accept": "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5",
@@ -883,7 +884,7 @@ def fetch_trusted_external_problem_image(raw_url):
         })
         with urlopen(request, timeout=15) as response:
             final = urlparse(response.geturl())
-            if final.scheme != "https" or not allowed((final.hostname or "").lower()):
+            if final.scheme != "https" or not allowed_host((final.hostname or "").lower()):
                 return None
             content = response.read(MAX_EXTERNAL_IMAGE_BYTES + 1)
         if not content or len(content) > MAX_EXTERNAL_IMAGE_BYTES:
