@@ -29,6 +29,7 @@ from urllib.request import Request, urlopen
 from platform_store import DATA_DIR, DB_PATH, IMAGE_DIR, SKILL_KEYS, connect, ensure_session_secret, init_db
 from notebook_api import handle_notebook_get, handle_notebook_post
 from overview_api import handle_overview_get
+from training_roadmap_api import handle_training_roadmap_get, handle_training_roadmap_post
 
 HOST = os.getenv("OI_HOST", "127.0.0.1")
 PORT = int(os.getenv("OI_PORT", "8000"))
@@ -1195,6 +1196,9 @@ class PlatformHandler(BaseHTTPRequestHandler):
         if path == "/api/overview":
             handle_overview_get(self, parsed.query)
             return
+        if path == "/api/training-roadmaps":
+            handle_training_roadmap_get(self, parsed.query)
+            return
         if handle_notebook_get(self, path):
             return
         if path == "/api/health":
@@ -1330,6 +1334,10 @@ class PlatformHandler(BaseHTTPRequestHandler):
             return
 
         if handle_notebook_post(self, path, payload):
+            return
+
+        if path == "/api/training-roadmaps":
+            handle_training_roadmap_post(self, payload)
             return
 
         if path.startswith("/api/community-collections/"):

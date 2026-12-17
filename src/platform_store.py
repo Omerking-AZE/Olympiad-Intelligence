@@ -507,6 +507,8 @@ def init_db():
                 roadmap_id INTEGER NOT NULL REFERENCES training_roadmaps(id) ON DELETE CASCADE,
                 skill_key TEXT NOT NULL,
                 topic_name TEXT NOT NULL,
+                difficulty_offset REAL NOT NULL DEFAULT 0
+                    CHECK (difficulty_offset >= 0 AND difficulty_offset <= 20),
                 position INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 UNIQUE (roadmap_id, skill_key, topic_name)
