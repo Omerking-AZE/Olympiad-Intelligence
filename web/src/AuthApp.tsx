@@ -7,6 +7,7 @@ import SolutionNotebookPage from "./SolutionNotebookPage";
 import AdvancedOverview from "./AdvancedOverview";
 import TrainingRoadmap from "./TrainingRoadmap";
 import ModerationCenter from "./ModerationCenter";
+import FeatureHub from "./FeatureHub";
 import { hasLegacyLocationConsent, LocationShareCard, revokeLegacyLocationShare } from "./VisitorLocation";
 import type { StudentIntelligence } from "./types/student";
 
@@ -19,7 +20,7 @@ type Problem = {
   final_answer?: string | null; source?: string; source_booklet?: string | null; booklet_source?: string | null;
 };
 type ProblemsResponse = { problems: Problem[]; total: number; limit: number; offset: number; unseen: boolean; competitions?: string[] };
-type Tab = "home" | "overview" | "roadmap" | "practice" | "sets" | "community" | "notebooks" | "moderation" | "profile" | "card" | "settings";
+type Tab = "home" | "overview" | "training" | "roadmap" | "practice" | "sets" | "community" | "notebooks" | "moderation" | "profile" | "card" | "settings";
 const SKILLS = [
   ["algebra", "ALG", "Algebra"], ["geometry", "GEO", "Geometry"],
   ["number_theory", "NTH", "Number theory"], ["discrete_mathematics", "DIS", "Discrete mathematics"],
@@ -596,6 +597,15 @@ type MockQuestion = {
   solution_images: string[];
   score: number | null;
 };
+type MockProblemOption = {
+  problem_id: string;
+  title: string;
+  competition: string | null;
+  domain: string | null;
+  difficulty_score: number;
+  problem_text: string;
+  images: string[];
+};
 type ActiveMockDay = {
   contest_id: number;
   day_number: number;
@@ -621,6 +631,39 @@ function MockContestCard() {
   const [remaining, setRemaining] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [problemOptions, setProblemOptions] = useState<MockProblemOption[]>([]);
+  const [selectedProblems, setSelectedProblems] = useState<MockProblemOption[]>([]);
+  const [selectionQuery, setSelectionQuery] = useState("");
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [previewProblemId, setPreviewProblemId] = useState<string | null>(null);
+  const requiredProblemCount = examDays === 1 ? 4 : 6;
+
+  useEffect(() => {
+    let mounted = true;
+    const timer = window.setTimeout(() => {
+      setOptionsLoading(true);
+      api<{ problems: MockProblemOption[] }>(
+        "/api/mock-contests/problem-options?q=" + encodeURIComponent(selectionQuery.trim()) + "&limit=60",
+      ).then((result) => {
+        if (mounted) setProblemOptions(result.problems || []);
+      }).catch((reason) => {
+        if (mounted) setError(reason instanceof Error ? reason.message : "Could not load problem options.");
+      }).finally(() => {
+        if (mounted) setOptionsLoading(false);
+      });
+    }, selectionQuery.trim() ? 220 : 0);
+    return () => { mounted = false; window.clearTimeout(timer); };
+  }, [selectionQuery]);
+
+  function toggleSelectedProblem(problem: MockProblemOption) {
+    setSelectedProblems((current) => {
+      if (current.some((item) => item.problem_id === problem.problem_id)) {
+        return current.filter((item) => item.problem_id !== problem.problem_id);
+      }
+      if (current.length >= requiredProblemCount) return current;
+      return [...current, problem];
+    });
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -689,9 +732,13 @@ function MockContestCard() {
     setBusy(true);
     setError("");
     try {
+      if (selectedProblems.length !== requiredProblemCount) {
+        setError("Select exactly " + requiredProblemCount + " problems before starting.");
+        return;
+      }
       const result = await api<{ contest_id: number; exam_days: number }>("/api/mock-contests/start", {
         method: "POST",
-        body: JSON.stringify({ exam_days: examDays }),
+        body: JSON.stringify({ exam_days: examDays, problem_ids: selectedProblems.map((item) => item.problem_id) }),
       });
       await openDay(result.contest_id, 1, result.exam_days);
       await refresh();
@@ -807,7 +854,7 @@ function MockContestCard() {
               <h3>{question.title}</h3>
               <ProblemText text={question.problem_text} />
               {question.images.map((source, imageIndex) => (
-                <img key={imageIndex} src={source} alt={t("Problem illustration")} />
+                <img key={imageIndex} src={source} alt={t("Problem illustration")} loading="eager" decoding="async" />
               ))}
               <textarea
                 rows={7}
@@ -832,7 +879,7 @@ function MockContestCard() {
               type="button"
               className={examDays === 1 ? "is-active" : ""}
               aria-pressed={examDays === 1}
-              onClick={() => setExamDays(1)}
+              onClick={() => { setExamDays(1); setSelectedProblems([]); }}
             >
               <strong>{t("One day")}</strong>
               <span>4 {t("problems")} · 4.5 {t("hours")}</span>
@@ -841,13 +888,50 @@ function MockContestCard() {
               type="button"
               className={examDays === 2 ? "is-active" : ""}
               aria-pressed={examDays === 2}
-              onClick={() => setExamDays(2)}
+              onClick={() => { setExamDays(2); setSelectedProblems([]); }}
             >
               <strong>{t("Two days")}</strong>
               <span>3 + 3 {t("problems")} · 4.5 {t("hours each day")}</span>
             </button>
           </div>
-          <button className="oi-primary-cta" type="button" disabled={busy} onClick={() => void startExam()}>
+          <section className="oi-mock-picker">
+            <div className="oi-mock-picker-heading">
+              <div><span className="oi-eyebrow">{t("BUILD YOUR PAPER")}</span><h3>{t("Select your mock problems")}</h3></div>
+              <strong>{selectedProblems.length} / {requiredProblemCount}</strong>
+            </div>
+            <input className="oi-mock-picker-search" value={selectionQuery} onChange={(event) => setSelectionQuery(event.target.value)} placeholder={t("Search by title, contest, topic or problem ID…")} aria-label={t("Search mock problems")} />
+            <div className="oi-mock-selected-list" aria-live="polite">
+              {selectedProblems.map((problem, index) => <button key={problem.problem_id} type="button" onClick={() => toggleSelectedProblem(problem)} title={t("Remove")}><span>{index + 1}</span><strong>{problem.title}</strong><small>×</small></button>)}
+              {selectedProblems.length === 0 && <p>{t("Choose problems from the list below. Your selection order is preserved in the paper.")}</p>}
+            </div>
+            {optionsLoading ? <p className="oi-custom-state">{t("Loading problem options…")}</p> : (
+              <div className="oi-mock-picker-results">
+                {problemOptions.map((problem) => {
+                  const selected = selectedProblems.some((item) => item.problem_id === problem.problem_id);
+                  const full = selectedProblems.length >= requiredProblemCount && !selected;
+                  return <div key={problem.problem_id} className={"oi-mock-picker-option" + (selected ? " selected" : "")}>
+                    <button type="button" className="oi-mock-picker-select" disabled={busy || full} aria-pressed={selected} onClick={() => toggleSelectedProblem(problem)}>
+                      <span className="oi-mock-picker-check">{selected ? "✓" : "+"}</span>
+                      <span className="oi-mock-picker-copy"><strong>{problem.title}</strong><small>{problem.problem_id} · {problem.competition || t("Olympiad mathematics")} · {problem.domain || t("Mathematics")}</small></span>
+                      <b>{Math.round(problem.difficulty_score)}</b>
+                    </button>
+                    <button type="button" className="oi-mock-picker-preview-button" onClick={() => setPreviewProblemId((current) => current === problem.problem_id ? null : problem.problem_id)}>{previewProblemId === problem.problem_id ? t("Hide") : t("Preview")}</button>
+                  </div>;
+                })}
+                {!problemOptions.length && <p>{t("No matching problems were found.")}</p>}
+              </div>
+            )}
+            {previewProblemId && (() => {
+              const preview = problemOptions.find((item) => item.problem_id === previewProblemId) || selectedProblems.find((item) => item.problem_id === previewProblemId);
+              return preview ? <article className="oi-mock-picker-problem-preview">
+                <div><strong>{preview.title}</strong><button type="button" onClick={() => setPreviewProblemId(null)}>{t("Close preview")}</button></div>
+                <ProblemText text={preview.problem_text}/>
+                {preview.images.map((image,index)=><img key={image+index} src={image} alt={t("Problem illustration")} loading="eager" decoding="async"/>)}
+              </article> : null;
+            })()}
+            <p className="oi-mock-picker-hint">{t("One-day mocks need 4 questions; two-day mocks need 6 questions (3 per day).")}</p>
+          </section>
+          <button className="oi-primary-cta" type="button" disabled={busy || selectedProblems.length !== requiredProblemCount} onClick={() => void startExam()}>
             {t("Create mock exam")}
           </button>
 
@@ -908,6 +992,9 @@ type ProblemSetItem = {
   competition?: string | null;
   domain?: string | null;
   difficulty_score: number;
+  problem_text: string;
+  images: string[];
+  source_booklet?: string | null;
 };
 type ProblemSetSearchProblem = {
   problem_id: string;
@@ -926,6 +1013,7 @@ function CustomProblemSetsPage() {
   const [sets, setSets] = useState<ProblemSetSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<ProblemSetDetail | null>(null);
+  const [viewingProblemId, setViewingProblemId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1066,6 +1154,7 @@ function CustomProblemSetsPage() {
       });
       await loadSelectedSet(selectedId);
       await loadSets(selectedId);
+      setViewingProblemId(problemId);
       setSuccess(t("Problem added to the set."));
     } catch (reason) {
       setError(reason instanceof Error ? t(reason.message) : t("Could not add this problem."));
@@ -1224,9 +1313,20 @@ function CustomProblemSetsPage() {
                     detail.items.map((item, index) => <div className="oi-custom-set-item" key={item.problem_id}>
                       <span className="oi-custom-set-item-index">{String(index + 1).padStart(2, "0")}</span>
                       <div><strong>{item.title}</strong><small>{item.problem_id} · {item.competition || t("Olympiad mathematics")} · {item.domain || t("Mathematics")} · {Math.round(item.difficulty_score)}</small></div>
-                      <button type="button" disabled={busy} onClick={() => void removeProblem(item.problem_id)}>{t("Remove")}</button>
+                      <div className="oi-custom-set-item-actions">
+                        <button type="button" className="oi-secondary-cta" onClick={() => setViewingProblemId((current) => current === item.problem_id ? null : item.problem_id)}>{viewingProblemId === item.problem_id ? t("Hide") : t("View problem")}</button>
+                        <button type="button" disabled={busy} onClick={() => void removeProblem(item.problem_id)}>{t("Remove")}</button>
+                      </div>
                     </div>)
                   }
+                  {viewingProblemId && (() => {
+                    const problem = detail.items.find((item) => item.problem_id === viewingProblemId);
+                    return problem ? <article className="oi-custom-set-preview">
+                      <div className="oi-custom-set-preview-heading"><div><span className="oi-eyebrow">{t("PROBLEM PREVIEW")}</span><h4>{problem.title}</h4><small>{problem.problem_id} · {problem.competition || t("Olympiad mathematics")}</small></div><button type="button" onClick={() => setViewingProblemId(null)}>{t("Close preview")}</button></div>
+                      <ProblemText text={problem.problem_text}/>
+                      {problem.images.map((image,index)=><img key={image+index} src={image} alt={t("Problem illustration")} loading="lazy" decoding="async"/>)}
+                    </article> : null;
+                  })()}
                 </div>
               </>
             )}
@@ -1647,7 +1747,7 @@ function DailyProblemCard() {
         <h3>{daily.problem.title}</h3>
         <div className="oi-daily-statement"><ProblemText text={daily.problem.problem_text} /></div>
         {daily.problem.images?.length > 0 && <div className="oi-daily-images">{daily.problem.images.map((src, index) =>
-          <img key={src} src={src} alt={t("Daily Problem figure") + " " + (index + 1)} loading="lazy" />
+          <img key={src} src={src} alt={t("Daily Problem figure") + " " + (index + 1)} loading="eager" decoding="async" />
         )}</div>}
         {daily.problem.source_booklet && <small className="oi-daily-source">{daily.problem.source_booklet}</small>}
         <div className="oi-daily-actions">
@@ -1801,7 +1901,7 @@ function WeeklyChallengeCard() {
         <h3>{challenge.problem.title}</h3>
         <div className="oi-daily-statement"><ProblemText text={challenge.problem.problem_text} /></div>
         {challenge.problem.images?.length > 0 && <div className="oi-daily-images">{challenge.problem.images.map((src, index) =>
-          <img key={src} src={src} alt={t("Weekly Challenge figure") + " " + (index + 1)} loading="lazy" />
+          <img key={src} src={src} alt={t("Weekly Challenge figure") + " " + (index + 1)} loading="eager" decoding="async" />
         )}</div>}
         {challenge.status === "open" ? <form className="oi-weekly-submit" onSubmit={(event) => void submit(event)}>
           <label htmlFor="oi-weekly-solution">{t("Your solution")}</label>
@@ -2075,7 +2175,7 @@ function ProblemDialog({ problem, onClose, onRecorded }: {
       {problem.translation_status==="pending" && <div className="oi-translation-notice"><strong>{t("English translation pending")}</strong><span>{t("This item is displayed in its source language ({language}). Run the translation step in the setup guide to create an English display text.".replace("{language}", problem.display_language))}</span></div>}
       {problem.is_machine_translated && <div className="oi-translation-notice"><strong>{t("Machine translation · review recommended")}</strong><span>{t("Mathematical wording should be checked against the original source.")}</span></div>}
       <div className="oi-problem-statement"><ProblemText text={problem.problem_text || t("The source does not provide a text statement for this record.")}/></div>
-      {problem.images.length>0 && <div className="oi-problem-images">{problem.images.map(src=><img src={src} alt={t("Problem figure")} key={src} loading="lazy"/>)}</div>}
+      {problem.images.length>0 && <div className="oi-problem-images">{problem.images.map(src=><img src={src} alt={t("Problem figure")} key={src} loading="lazy" decoding="async"/>)}</div>}
       {problem.final_answer && <div className="oi-answer-area"><button className="oi-secondary-cta" type="button" onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?t("Hide extracted answer"):t("Reveal extracted answer")}</button>{showAnswer&&<p>{problem.final_answer}</p>}</div>}
       <footer><div className="oi-source-meta"><span>{t("SOURCE")}</span><strong>{problem.source||"MathNet"}</strong><small>{problem.booklet_source||problem.source_booklet||t("Dataset source")}</small></div>
         <div className="oi-record-actions">{error&&<span className="oi-inline-error">{error}</span>}{problem.last_result?<span className="oi-recorded-label">{t("Recorded: ")}{t(problem.last_result === "solved" ? "Solved" : "Attempted")}</span>:<><button type="button" className="oi-secondary-cta" disabled={busy} onClick={()=>record("attempted")}>{t("Attempted")}</button><button type="button" className="oi-primary-cta compact" disabled={busy} onClick={()=>record("solved")}>{busy?t("Saving…"):t("Solved ✓")}</button></>}</div></footer>
@@ -2276,27 +2376,12 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
   const [user,setUser]=useState<User|null>(initialSession);const [profile,setProfile]=useState<StudentIntelligence|null>(null);
   const [tab,setTab]=useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    return requested === "home" || requested === "overview" || requested === "roadmap" || requested === "practice" || requested === "sets" || requested === "community" || requested === "notebooks" || requested === "moderation" || requested === "profile" || requested === "card" || requested === "settings"
+    return requested === "home" || requested === "overview" || requested === "training" || requested === "roadmap" || requested === "practice" || requested === "sets" || requested === "community" || requested === "notebooks" || requested === "moderation" || requested === "profile" || requested === "card" || requested === "settings"
       ? requested
       : "home";
   });
   const [error,setError]=useState("");
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!moreOpen) return;
-    const closeMenu = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Node && !moreMenuRef.current?.contains(target)) setMoreOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setMoreOpen(false); };
-    document.addEventListener("pointerdown", closeMenu);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => { document.removeEventListener("pointerdown", closeMenu); document.removeEventListener("keydown", closeOnEscape); };
-  }, [moreOpen]);
-
-  useEffect(() => {
+remove dropdown effect  useEffect(() => {
     const url = new URL(window.location.href);
     if (tab === "home") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
@@ -2329,19 +2414,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
         <button className={tab==="home"?"active":""} onClick={()=>setTab("home")} type="button">{t("Home")}</button>
         <button className={tab==="overview"?"active":""} onClick={()=>setTab("overview")} type="button">{t("Overview")}</button>
         <button className={tab==="practice"?"active":""} onClick={()=>setTab("practice")} type="button">{t("Problem bank")}</button>
-        <div className="oi-nav-more" ref={moreMenuRef}>
-          <button className={["roadmap","sets","community","notebooks","moderation"].includes(tab) ? "active" : ""} type="button" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>{t("More")} <span aria-hidden="true">⌄</span></button>
-          {moreOpen && <div className="oi-nav-more-menu" role="menu" aria-label={t("More")}>
-            <button type="button" role="menuitem" onClick={() => { setTab("roadmap"); setMoreOpen(false); }}>{t("Training Plan")}</button>
-            <button type="button" role="menuitem" onClick={() => { setTab("home"); setMoreOpen(false); window.setTimeout(() => document.getElementById("daily-problem")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>{t("Daily Problem")}</button>
-            <button type="button" role="menuitem" onClick={() => { setTab("home"); setMoreOpen(false); window.setTimeout(() => document.getElementById("weekly-challenge")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>{t("Weekly Challenge")}</button>
-            <button type="button" role="menuitem" onClick={() => { setTab("home"); setMoreOpen(false); window.setTimeout(() => document.getElementById("mock-contest")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>{t("Mock Contests")}</button>
-            <button type="button" role="menuitem" onClick={() => { setTab("sets"); setMoreOpen(false); }}>{t("My sets")}</button>
-            <button type="button" role="menuitem" onClick={() => { setTab("community"); setMoreOpen(false); }}>{t("Community")}</button>
-            <button type="button" role="menuitem" onClick={() => { setTab("notebooks"); setMoreOpen(false); }}>{t("Notebook")}</button>
-            <button type="button" role="menuitem" onClick={() => { setTab("moderation"); setMoreOpen(false); }}>{t("Moderation")}</button>
-          </div>}
-        </div>
+        <button className={tab==="training"?"active":""} onClick={()=>setTab("training")} type="button">{t("Training")}</button>
       </nav>
       <div className="oi-platform-user">
         <div className="oi-account-menu">
@@ -2361,6 +2434,7 @@ export default function AuthApp({ initialMode = "signup", initialSession = null,
     <div className="oi-platform-content">
       {tab==="home"&&<HomePage onOverview={()=>setTab("overview")} onProblemBank={()=>setTab("practice")}/>}
       {tab==="overview"&&profile&&<AdvancedOverview profile={profile} onProblemBank={()=>setTab("practice")}/>}
+      {tab==="training"&&<FeatureHub onOpen={(target)=>setTab(target as Tab)} onOpenHomeSection={(sectionId)=>{setTab("home");window.setTimeout(()=>document.getElementById(sectionId)?.scrollIntoView({behavior:"smooth",block:"start"}),80);}}/>}
       {tab==="roadmap"&&<TrainingRoadmap onProblemBank={()=>setTab("practice")}/>}
       {tab==="practice"&&<PracticeBank onProfileUpdated={setProfile}/>}
       {tab==="sets"&&<CustomProblemSetsPage/>}

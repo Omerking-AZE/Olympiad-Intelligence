@@ -322,6 +322,7 @@ export default function PublicLanding({ onLogin, onSignup }: PublicLandingProps)
         <div className="oi-public-footer-links">
           <a href="#privacy-policy">{t("Privacy")}</a>
           <a href="#terms-of-service">{t("Terms")}</a>
+          <a href="/en?logo-gallery=1">{t("Choose logo")}</a>
           <a href="#home">{t("Back to top ↑")}</a>
         </div>
       </footer>

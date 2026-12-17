@@ -7,6 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from app_server import (
     build_mock_problem_plan,
+    build_selected_mock_problem_plan,
+    image_urls_from_json,
     mock_contest_score,
     mock_problem_topic,
     refresh_mock_contest_state,
@@ -117,6 +119,43 @@ class TestMockContestProblemSelection(unittest.TestCase):
         only_geometry = [item for item in sample_problems() if item["domain"] == "Geometry"]
         with self.assertRaises(ValueError):
             build_mock_problem_plan(only_geometry, 1, random.Random(1))
+
+
+
+class TestCustomMockSelection(unittest.TestCase):
+    def test_one_day_preserves_exactly_four_selected_problems_in_order(self):
+        rows = [{**row, "problem_text_en": "Prove the statement."} for row in sample_problems(3)]
+        selected = [row["problem_id"] for row in rows[5:9]]
+        plan = build_selected_mock_problem_plan(rows, selected, 1)
+        self.assertEqual([item["problem_id"] for item in plan], selected)
+        self.assertEqual([item["day_number"] for item in plan], [1, 1, 1, 1])
+
+    def test_two_day_preserves_six_selected_problems_and_splits_three_per_day(self):
+        rows = [{**row, "problem_text_en": "Prove the statement."} for row in sample_problems(3)]
+        selected = [row["problem_id"] for row in rows[2:8]]
+        plan = build_selected_mock_problem_plan(rows, selected, 2)
+        self.assertEqual([item["problem_id"] for item in plan], selected)
+        self.assertEqual([item["day_number"] for item in plan], [1, 1, 1, 2, 2, 2])
+
+    def test_custom_mock_rejects_wrong_count_duplicates_unknown_ids_and_empty_statements(self):
+        rows = [{**row, "problem_text_en": "Prove the statement."} for row in sample_problems(3)]
+        selected = [row["problem_id"] for row in rows[:6]]
+        with self.assertRaisesRegex(ValueError, "exactly 4"):
+            build_selected_mock_problem_plan(rows, selected[:3], 1)
+        with self.assertRaisesRegex(ValueError, "only be selected once"):
+            build_selected_mock_problem_plan(rows, [selected[0], selected[0], *selected[2:4]], 1)
+        with self.assertRaisesRegex(ValueError, "no longer available"):
+            build_selected_mock_problem_plan(rows, [*selected[:5], "missing-id"], 2)
+        rows[0]["problem_text_en"] = ""
+        rows[0]["problem_text_original"] = ""
+        with self.assertRaisesRegex(ValueError, "must have a statement"):
+            build_selected_mock_problem_plan(rows, [rows[i]["problem_id"] for i in range(4)], 1)
+
+    def test_image_names_are_returned_as_safe_first_party_urls(self):
+        self.assertEqual(
+            image_urls_from_json('["a1b2_1.png","c3d4_2.png","../bad.png","wrong.jpg"]'),
+            ["/api/images/a1b2_1.png", "/api/images/c3d4_2.png"],
+        )
 
 
 class TestMockContestDayState(unittest.TestCase):

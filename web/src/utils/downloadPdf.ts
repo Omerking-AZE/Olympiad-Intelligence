@@ -17,6 +17,28 @@ function computedClone(source: HTMLElement, target: HTMLElement) {
     else if (child instanceof SVGElement && cloned instanceof SVGElement) { const css = window.getComputedStyle(child); for (let i = 0; i < css.length; i += 1) cloned.style.setProperty(css.item(i), css.getPropertyValue(css.item(i))); }
   });
 }
+async function inlineSafeImage(image: HTMLImageElement): Promise<void> {
+  const source = image.currentSrc || image.getAttribute("src") || "";
+  if (!source || source.startsWith("data:")) return;
+  const url = new URL(source, window.location.href);
+  if (url.origin !== window.location.origin) {
+    throw new Error("PDF export only accepts platform-hosted images. Reopen the problem so its image can load from the platform first.");
+  }
+  const response = await fetch(url.href, { credentials: "same-origin", cache: "force-cache" });
+  if (!response.ok) throw new Error("A problem image could not be loaded for PDF export.");
+  const blob = await response.blob();
+  if (!blob.type.startsWith("image/")) throw new Error("The image service returned an invalid file.");
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("The image could not be prepared for PDF export."));
+    reader.onerror = () => reject(new Error("The image could not be prepared for PDF export."));
+    reader.readAsDataURL(blob);
+  });
+  image.removeAttribute("srcset");
+  image.src = dataUrl;
+  try { await image.decode(); } catch { /* The SVG serializer can still use an already loaded data URL. */ }
+}
+
 async function waitForImages(root: HTMLElement) {
   await Promise.all(Array.from(root.querySelectorAll("img")).map(async (image) => {
     if (image.complete) return;
@@ -27,6 +49,7 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
   const width = Math.max(1, Math.ceil(element.scrollWidth || element.getBoundingClientRect().width));
   const height = Math.max(1, Math.ceil(element.scrollHeight || element.getBoundingClientRect().height));
   const clone = element.cloneNode(true) as HTMLElement; computedClone(element, clone);
+  await Promise.all(Array.from(clone.querySelectorAll("img")).map(inlineSafeImage));
   clone.style.setProperty("display", "block"); clone.style.setProperty("position", "relative"); clone.style.setProperty("width", width + "px"); clone.style.setProperty("height", height + "px"); clone.style.setProperty("min-height", height + "px"); clone.style.setProperty("max-height", "none"); clone.style.setProperty("margin", "0");
   clone.querySelectorAll("textarea,input,select,button").forEach((control) => {
     const replacement = document.createElement("div");
@@ -43,7 +66,19 @@ async function renderElement(element: HTMLElement): Promise<Uint8Array> {
     const scale = Math.min(1600 / width, 2200 / height); const canvas = document.createElement("canvas"); canvas.width = 1600; canvas.height = 2200;
     const context = canvas.getContext("2d"); if (!context) throw new Error("PDF export is unavailable in this browser.");
     context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height); const drawWidth = width * scale; const drawHeight = height * scale; context.drawImage(image, (1600 - drawWidth) / 2, (2200 - drawHeight) / 2, drawWidth, drawHeight);
-    const blob = await new Promise<Blob>((resolve, reject) => { canvas.toBlob((result) => result ? resolve(result) : reject(new Error("The PDF page could not be encoded.")), "image/jpeg", 0.94); });
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      try {
+        canvas.toBlob(
+          (result) => result ? resolve(result) : reject(new Error("The PDF page could not be encoded.")),
+          "image/jpeg",
+          0.94,
+        );
+      } catch (reason) {
+        reject(reason instanceof DOMException && reason.name === "SecurityError"
+          ? new Error("A cross-origin image was blocked from PDF export. Reload the question and try again.")
+          : reason);
+      }
+    });
     return new Uint8Array(await blob.arrayBuffer());
   } finally { URL.revokeObjectURL(source); }
 }
