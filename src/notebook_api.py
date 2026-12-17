@@ -121,6 +121,7 @@ def _decode_page(row):
 
 
 def _notebook_detail(db, notebook, public=False):
+    notebook = dict(notebook)
     pages = db.execute(
         """
         SELECT id, page_number, title, background, content_json, visibility,

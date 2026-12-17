@@ -75,6 +75,7 @@ export default function SolutionNotebookPage() {
   const [newTitle, setNewTitle] = useState("");
   const [selectedForPdf, setSelectedForPdf] = useState<number[]>([]);
   const [printSelection, setPrintSelection] = useState<number[] | null>(null);
+  const [inkMode, setInkMode] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
   const drawingRef = useRef(false);
 
@@ -393,7 +394,7 @@ export default function SolutionNotebookPage() {
         <div><span className="oi-eyebrow">{t("SHARED SOLUTION PAGE")}</span><h1>{sharedPage.notebook_title || t("Shared page")}</h1><p>{sharedPage.creator_name || ""}</p></div>
         <a className="oi-notebook-back" href={window.location.pathname}>{t("Open Olympiad Intelligence")}</a>
       </header>
-      <NotebookPaper pageTitle={pageTitle} background={background} text={draft.text} latexHtml={latexHtml} strokes={draft.strokes} readOnly printSelected />
+      <NotebookPaper pageTitle={pageTitle} background={background} text={draft.text} latexHtml={latexHtml} strokes={draft.strokes} printSelected />
     </section>;
   }
 
@@ -459,6 +460,7 @@ export default function SolutionNotebookPage() {
           <select aria-label={t("Page background")} value={background} onChange={(event) => { setBackground(event.target.value as NotebookPage["background"]); setDirty(true); }}>
             <option value="squared">{t("Squared")}</option><option value="lined">{t("Lined")}</option><option value="dotted">{t("Dotted")}</option><option value="blank">{t("Blank")}</option>
           </select>
+          <button type="button" onClick={() => setInkMode((current) => !current)}>{inkMode ? t("Stop drawing") : t("Draw")}</button>
           <button type="button" onClick={sharePage} disabled={busy}>{activePage?.has_shared_link ? t("Stop sharing page") : t("Share page")}</button>
           <button type="button" onClick={shareNotebook} disabled={busy}>{notebook.has_shared_link ? t("Stop sharing notebook") : t("Share notebook")}</button>
           <button type="button" onClick={removePage} disabled={busy || notebook.pages.length <= 1}>{t("Delete page")}</button>
@@ -471,7 +473,7 @@ export default function SolutionNotebookPage() {
               <textarea value={draft.latex} onChange={(event) => updateDraft((current) => ({ ...current, latex: event.target.value }))} placeholder={t("For example: \\frac{a}{b} = \\sum_{k=1}^{n} k")} aria-label={t("LaTeX expression")}/>
               {latexHtml && <div className="oi-notebook-math-preview" dangerouslySetInnerHTML={{ __html: latexHtml }}/>}
             </div>
-            <svg ref={svgRef} className="oi-notebook-ink-layer" viewBox="0 0 1000 1414" preserveAspectRatio="none" aria-label={t("Freehand drawing area")} onPointerDown={startInk} onPointerMove={drawInk} onPointerUp={endInk} onPointerCancel={endInk} onLostPointerCapture={endInk}>
+            <svg ref={svgRef} className={"oi-notebook-ink-layer" + (inkMode ? " is-active" : "")} viewBox="0 0 1000 1414" preserveAspectRatio="none" aria-label={t("Freehand drawing area")} onPointerDown={startInk} onPointerMove={drawInk} onPointerUp={endInk} onPointerCancel={endInk} onLostPointerCapture={endInk}>
               {draft.strokes.map((stroke, index) => <path key={index} d={strokePath(stroke.points)} fill="none" stroke={stroke.color || "#2563eb"} strokeWidth={stroke.width || 2.6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>)}
             </svg>
           </div>
@@ -491,8 +493,8 @@ export default function SolutionNotebookPage() {
   </section>;
 }
 
-function NotebookPaper({ pageTitle, background, text, latexHtml, strokes, readOnly, printSelected }: {
-  pageTitle: string; background: string; text: string; latexHtml: string; strokes: InkStroke[]; readOnly: boolean; printSelected: boolean;
+function NotebookPaper({ pageTitle, background, text, latexHtml, strokes, printSelected }: {
+  pageTitle: string; background: string; text: string; latexHtml: string; strokes: InkStroke[]; printSelected: boolean;
 }) {
   return <div className={"oi-notebook-paper oi-notebook-paper-preview" + (printSelected ? " print-selected" : "")} data-background={background}>
     <h2>{pageTitle}</h2>
