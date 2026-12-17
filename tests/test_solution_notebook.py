@@ -138,6 +138,13 @@ class TestNotebookSchema(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE solution_notebooks SET visibility='shared', share_token='opaque-token' WHERE id=?", (second,))
 
+    def test_schema_initialization_is_idempotent(self):
+        platform_store.init_db()
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM solution_notebooks").fetchone()[0],
+            0,
+        )
+
     def test_existing_page_content_is_json_and_private(self):
         notebook_id = self.create_notebook(self.one)
         self.db.execute(

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Caveat:wght@400;500;600;700&family=Kalam:wght@300;400;700&family=Ma+Shan+Zheng&family=Neucha&display=swap');
 :root{--oi-bg:#090d18;--oi-panel:#111a2b;--oi-line:rgba(179,199,235,.13);--oi-text:#f0f4ff;--oi-muted:#91a0bc;--oi-accent:#a98bff;--oi-cyan:#79ddde}
 .oi-platform,.oi-auth-screen,.oi-auth-loading{font-family:Manrope,system-ui,sans-serif;color:var(--oi-text);background:radial-gradient(ellipse at 12% 0%,rgba(100,79,170,.22),transparent 37%),radial-gradient(ellipse at 88% 28%,rgba(46,150,169,.12),transparent 32%),var(--oi-bg);min-height:100vh}
 .oi-platform{position:relative;overflow:hidden}.oi-platform:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.2;background-image:linear-gradient(rgba(170,190,230,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(170,190,230,.035) 1px,transparent 1px);background-size:38px 38px;mask-image:linear-gradient(to bottom,black,transparent 85%)}
@@ -487,7 +487,6 @@
 @media(max-width:520px){.oi-community-pagination{align-items:flex-start;flex-direction:column}.oi-community-pagination>div{width:100%}.oi-community-pagination button{flex:1}}
 
 /* Solution notebook */
-@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=Kalam:wght@300;400;700&family=Ma+Shan+Zheng&family=Neucha&display=swap');
 
 .oi-notebook-page{color:var(--oi-text);min-width:0}.oi-notebook-loading{padding:60px 15px;color:var(--oi-muted);text-align:center}
 .oi-notebook-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:27px}.oi-notebook-heading h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.045em;margin:9px 0}.oi-notebook-heading p{color:var(--oi-muted);font-size:13px;line-height:1.7;margin:0}

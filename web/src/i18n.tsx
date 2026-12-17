@@ -21,10 +21,6 @@ type LanguageContextValue = {
   t: (text: string) => string;
 };
 
-const notebookUiTranslations: Partial<Record<LanguageCode, Dictionary>> = {
-  en: {},
-};
-
 const notebookDrawingTranslations: Partial<Record<LanguageCode, Dictionary>> = {
   es: { "Draw": "Dibujar", "Stop drawing": "Dejar de dibujar" },
   tr: { "Draw": "Çiz", "Stop drawing": "Çizmeyi durdur" },

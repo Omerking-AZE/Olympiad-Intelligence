@@ -166,6 +166,13 @@ export default function SolutionNotebookPage() {
         body: JSON.stringify({ title: pageTitle, background, content: draft }),
       });
       setDirty(false);
+      setNotebook((current) => current ? {
+        ...current,
+        updated_at: new Date().toISOString(),
+        pages: current.pages.map((page) => page.id === selectedPageId
+          ? { ...page, title: pageTitle, background, content: draft }
+          : page),
+      } : current);
       setNotebooks((current) => current.map((item) =>
         item.id === notebook.id ? { ...item, updated_at: new Date().toISOString() } : item,
       ));
